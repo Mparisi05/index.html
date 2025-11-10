@@ -1,0 +1,3050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Commercial Lease Comparison Tool</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        body { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        
+        // Lucide React icons as inline SVG components
+        const Calculator = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4" y="2" width="16" height="20" rx="2"/>
+                <line x1="8" y1="6" x2="16" y2="6"/>
+                <line x1="16" y1="14" x2="16" y2="14.01"/>
+                <line x1="12" y1="14" x2="12" y2="14.01"/>
+                <line x1="8" y1="14" x2="8" y2="14.01"/>
+                <line x1="16" y1="18" x2="16" y2="18.01"/>
+                <line x1="12" y1="18" x2="12" y2="18.01"/>
+                <line x1="8" y1="18" x2="8" y2="18.01"/>
+            </svg>
+        );
+
+        const TrendingDown = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/>
+                <polyline points="17 18 23 18 23 12"/>
+            </svg>
+        );
+
+        const Plus = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+        );
+
+        const Copy = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+        );
+
+        const Trash2 = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                <line x1="10" y1="11" x2="10" y2="17"/>
+                <line x1="14" y1="11" x2="14" y2="17"/>
+            </svg>
+        );
+
+        const Download = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+        );
+
+        const LeaseComparisonTool = () => {
+            // Helper to get next deal letter
+            const getNextDealLetter = (existingDeals) => {
+                const letters = ['A', 'B', 'C', 'D'];
+                const usedLetters = existingDeals.map(d => d.name.replace('Deal ', ''));
+                return letters.find(letter => !usedLetters.includes(letter)) || 'E';
+            };
+
+            // Default deal template
+            const getDefaultDeal = (name) => ({
+                id: Date.now() + Math.random(),
+                name: name || "Deal A",
+                commencementDate: "2026-04-01",
+                includeExistingObligation: false,
+                existingObligationMonths: [],
+                suiteSize: 2022,
+                term: 36,
+                rateType: "NNN",
+                baseRate: 25.24,
+                annualEscalation: 3,
+                opex: 16.45,
+                opexEscalation: 2.5,
+                baseYear: 2026,
+                baseYearOpex: 16.45,
+                chargeOpexDuringAbatement: true,
+                freeRentMonths: 0,
+                abatementPercent: 100,
+                tiTotalCost: 9,
+                tiAllowance: 0,
+                canApplyFreeRentToTI: false,
+                canApplyLeftoverTIToRent: false,
+                leftoverTICap: 0,
+                procurementMultiplier: 0,
+                procurementBasis: "Gross",
+                includeOpexInNNNGross: false,
+                commissionRate: 4,
+                commissionBasis: "Gross",
+                additionalCosts: 0,
+                parkingSpaces: 0,
+                parkingRateType: "Per Space/Month",
+                parkingRate: 0,
+                parkingEscalation: 0,
+                freeParkingMonths: 0,
+                validationsCost: 0,
+                validationsEscalation: 0,
+                includeValidationsInNER: false,
+                includeTermination: false,
+                terminationMonth: 36,
+                terminationNoticeMonths: 6,
+                includeTerminationInObligation: false,
+                analysisThroughMonth: 36, // This will be updated when term changes
+                amortizationRate: 10,
+                penaltyMonths: 6,
+                penaltyBasis: "Gross Rent",
+                penaltyRateType: "Current Rate"
+            });
+
+            // Initial deals
+            const [deals, setDeals] = useState([
+                { ...getDefaultDeal("Deal A"), id: 1 },
+                { 
+                    ...getDefaultDeal("Deal B"), 
+                    id: 2,
+                    term: 60,
+                    analysisThroughMonth: 60,
+                    baseRate: 24.50,
+                    tiAllowance: 9,
+                    includeOpexInNNNGross: true,
+                    includeTermination: true,
+                    amortizationRate: 8,
+                    penaltyMonths: 2
+                }
+            ]);
+
+            const [results, setResults] = useState({});
+            const [showAddModal, setShowAddModal] = useState(false);
+            const [copyFromDealId, setCopyFromDealId] = useState(null);
+            
+            // Chart instances
+            const chartInstances = useRef({});
+
+            // Create/update charts when results change
+            useEffect(() => {
+                // Destroy old chart instances
+                Object.values(chartInstances.current).forEach(chart => {
+                    if (chart) chart.destroy();
+                });
+                chartInstances.current = {};
+                
+                // Create charts for each deal
+                deals.forEach((deal, idx) => {
+                    const result = results[deal.id];
+                    if (!result) return;
+                    
+                    const colors = [
+                        { main: 'rgb(59, 130, 246)', light: 'rgba(59, 130, 246, 0.8)' },   // Blue
+                        { main: 'rgb(34, 197, 94)', light: 'rgba(34, 197, 94, 0.8)' },     // Green
+                        { main: 'rgb(168, 85, 247)', light: 'rgba(168, 85, 247, 0.8)' },   // Purple
+                        { main: 'rgb(249, 115, 22)', light: 'rgba(249, 115, 22, 0.8)' }    // Orange
+                    ];
+                    
+                    // PIE CHART - Total Lease Cost Breakdown
+                    const pieCanvas = document.getElementById(`pieChart-${deal.id}`);
+                    if (pieCanvas) {
+                        const pieData = [];
+                        const pieLabels = [];
+                        // Modern, muted color palette
+                        const pieColors = [
+                            'rgb(99, 102, 241)',   // Indigo - Base Rent
+                            'rgb(245, 158, 11)',   // Amber - OPEX
+                            'rgb(16, 185, 129)',   // Emerald - Parking
+                            'rgb(139, 92, 246)',   // Violet - Validations
+                            'rgb(239, 68, 68)',    // Rose - TI Out of Pocket
+                            'rgb(220, 38, 38)'     // Red - Termination Fee
+                        ];
+                        
+                        const totalBaseRent = result.months.reduce((sum, m) => sum + m.baseRent, 0);
+                        if (totalBaseRent > 0) {
+                            pieData.push(totalBaseRent);
+                            pieLabels.push('Base Rent');
+                        }
+                        
+                        if (result.totalOpexCharged > 0) {
+                            pieData.push(result.totalOpexCharged);
+                            pieLabels.push('OPEX Charged');
+                        }
+                        
+                        if (result.totalParkingCharged > 0) {
+                            pieData.push(result.totalParkingCharged);
+                            pieLabels.push('Parking');
+                        }
+                        
+                        if (result.totalValidationsCharged > 0) {
+                            pieData.push(result.totalValidationsCharged);
+                            pieLabels.push('Validations');
+                        }
+                        
+                        if (result.netTIOutOfPocket > 0) {
+                            pieData.push(result.netTIOutOfPocket);
+                            pieLabels.push('TI Out of Pocket');
+                        }
+                        
+                        if (result.terminationFee && result.terminationFee.isIncludedInCost && result.terminationFee.totalFee > 0) {
+                            pieData.push(result.terminationFee.totalFee);
+                            pieLabels.push('Termination Fee');
+                        }
+                        
+                        const usedColors = pieColors.slice(0, pieData.length);
+                        
+                        chartInstances.current[`pie-${deal.id}`] = new Chart(pieCanvas, {
+                            type: 'pie',
+                            data: {
+                                labels: pieLabels,
+                                datasets: [{
+                                    data: pieData,
+                                    backgroundColor: usedColors,
+                                    borderWidth: 3,
+                                    borderColor: '#fff'
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: true,
+                                plugins: {
+                                    legend: {
+                                        position: 'bottom',
+                                        labels: { 
+                                            font: { size: 13, weight: '500' },
+                                            padding: 15,
+                                            usePointStyle: true,
+                                            pointStyle: 'circle'
+                                        }
+                                    },
+                                    tooltip: {
+                                        backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                                        padding: 12,
+                                        titleFont: { size: 14, weight: 'bold' },
+                                        bodyFont: { size: 13 },
+                                        callbacks: {
+                                            label: function(context) {
+                                                const label = context.label || '';
+                                                const value = context.parsed || 0;
+                                                const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                                const percentage = ((value / total) * 100).toFixed(1);
+                                                return `${label}: $${value.toLocaleString()} (${percentage}%)`;
+                                            }
+                                        }
+                                    },
+                                    datalabels: {
+                                        color: '#fff',
+                                        font: {
+                                            weight: 'bold',
+                                            size: 12
+                                        },
+                                        formatter: function(value, context) {
+                                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                            const percentage = ((value / total) * 100).toFixed(1);
+                                            return '$' + (value / 1000).toFixed(0) + 'k\n' + percentage + '%';
+                                        }
+                                    }
+                                }
+                            },
+                            plugins: [{
+                                id: 'pieLabels',
+                                afterDatasetsDraw: function(chart) {
+                                    const ctx = chart.ctx;
+                                    const dataset = chart.data.datasets[0];
+                                    const total = dataset.data.reduce((a, b) => a + b, 0);
+                                    
+                                    chart.data.datasets.forEach((dataset, i) => {
+                                        const meta = chart.getDatasetMeta(i);
+                                        meta.data.forEach((element, index) => {
+                                            const data = dataset.data[index];
+                                            const percentage = ((data / total) * 100).toFixed(1);
+                                            
+                                            // Only show label if segment is large enough (> 5%)
+                                            if (percentage > 5) {
+                                                ctx.fillStyle = '#fff';
+                                                ctx.font = 'bold 13px sans-serif';
+                                                ctx.textAlign = 'center';
+                                                ctx.textBaseline = 'middle';
+                                                
+                                                const position = element.tooltipPosition();
+                                                const value = '$' + (data / 1000).toFixed(0) + 'k';
+                                                
+                                                ctx.fillText(value, position.x, position.y - 8);
+                                                ctx.fillText(percentage + '%', position.x, position.y + 8);
+                                            }
+                                        });
+                                    });
+                                }
+                            }]
+                        });
+                    }
+                    
+                    // STACKED BAR CHART - Calendar Year Breakdown
+                    const barCanvas = document.getElementById(`barChart-${deal.id}`);
+                    if (barCanvas) {
+                        // Calculate calendar year data
+                        const calendarYears = {};
+                        
+                        result.allMonthsForDisplay.forEach(month => {
+                            const year = new Date(month.startDate).getFullYear();
+                            if (!calendarYears[year]) {
+                                calendarYears[year] = {
+                                    preCommencement: 0,
+                                    baseRent: 0,
+                                    opex: 0,
+                                    parking: 0,
+                                    validations: 0,
+                                    tiOverage: 0,
+                                    terminationFee: 0
+                                };
+                            }
+                            
+                            if (month.isPreCommencement) {
+                                calendarYears[year].preCommencement += month.netObligation;
+                            } else {
+                                calendarYears[year].baseRent += month.baseRent;
+                                calendarYears[year].opex += month.opexCharged;
+                                calendarYears[year].parking += month.parking;
+                                calendarYears[year].validations += month.validations;
+                                calendarYears[year].tiOverage += month.tiOverage;
+                                calendarYears[year].terminationFee += month.terminationFee;
+                            }
+                        });
+                        
+                        const years = Object.keys(calendarYears).sort();
+                        const datasets = [];
+                        
+                        // Modern color palette for stacked bars
+                        // Pre-commencement (if exists)
+                        const preCommValues = years.map(y => calendarYears[y].preCommencement);
+                        if (preCommValues.some(v => v > 0)) {
+                            datasets.push({
+                                label: 'Pre-Commencement Obligation',
+                                data: preCommValues,
+                                backgroundColor: 'rgb(148, 163, 184)',  // Slate
+                                borderWidth: 0
+                            });
+                        }
+                        
+                        // Base Rent
+                        datasets.push({
+                            label: 'Base Rent',
+                            data: years.map(y => calendarYears[y].baseRent),
+                            backgroundColor: 'rgb(99, 102, 241)',  // Indigo
+                            borderWidth: 0
+                        });
+                        
+                        // OPEX
+                        const opexValues = years.map(y => calendarYears[y].opex);
+                        if (opexValues.some(v => v > 0)) {
+                            datasets.push({
+                                label: 'OPEX Charged',
+                                data: opexValues,
+                                backgroundColor: 'rgb(245, 158, 11)',  // Amber
+                                borderWidth: 0
+                            });
+                        }
+                        
+                        // Parking
+                        const parkingValues = years.map(y => calendarYears[y].parking);
+                        if (parkingValues.some(v => v > 0)) {
+                            datasets.push({
+                                label: 'Parking',
+                                data: parkingValues,
+                                backgroundColor: 'rgb(16, 185, 129)',  // Emerald
+                                borderWidth: 0
+                            });
+                        }
+                        
+                        // Validations
+                        const validationValues = years.map(y => calendarYears[y].validations);
+                        if (validationValues.some(v => v > 0)) {
+                            datasets.push({
+                                label: 'Validations',
+                                data: validationValues,
+                                backgroundColor: 'rgb(139, 92, 246)',  // Violet
+                                borderWidth: 0
+                            });
+                        }
+                        
+                        // TI Overage
+                        const tiOverageValues = years.map(y => calendarYears[y].tiOverage);
+                        if (tiOverageValues.some(v => v > 0)) {
+                            datasets.push({
+                                label: 'TI Overage',
+                                data: tiOverageValues,
+                                backgroundColor: 'rgb(244, 63, 94)',  // Rose
+                                borderWidth: 0
+                            });
+                        }
+                        
+                        // Termination Fee
+                        const terminationFeeValues = years.map(y => calendarYears[y].terminationFee);
+                        if (terminationFeeValues.some(v => v > 0)) {
+                            datasets.push({
+                                label: 'Termination Fee',
+                                data: terminationFeeValues,
+                                backgroundColor: 'rgb(220, 38, 38)',  // Red
+                                borderWidth: 0
+                            });
+                        }
+                        
+                        chartInstances.current[`bar-${deal.id}`] = new Chart(barCanvas, {
+                            type: 'bar',
+                            data: {
+                                labels: years,
+                                datasets: datasets
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: true,
+                                scales: {
+                                    x: {
+                                        stacked: true,
+                                        title: {
+                                            display: true,
+                                            text: 'Calendar Year',
+                                            font: { size: 14, weight: 'bold' }
+                                        }
+                                    },
+                                    y: {
+                                        stacked: true,
+                                        beginAtZero: true,
+                                        title: {
+                                            display: true,
+                                            text: 'Total Expenditure ($)',
+                                            font: { size: 14, weight: 'bold' }
+                                        },
+                                        ticks: {
+                                            callback: function(value) {
+                                                return '$' + value.toLocaleString();
+                                            }
+                                        }
+                                    }
+                                },
+                                plugins: {
+                                    legend: {
+                                        position: 'bottom',
+                                        labels: { 
+                                            font: { size: 12, weight: '500' },
+                                            padding: 12,
+                                            usePointStyle: true,
+                                            pointStyle: 'rectRounded'
+                                        }
+                                    },
+                                    tooltip: {
+                                        backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                                        padding: 12,
+                                        titleFont: { size: 14, weight: 'bold' },
+                                        bodyFont: { size: 13 },
+                                        callbacks: {
+                                            label: function(context) {
+                                                return context.dataset.label + ': $' + context.parsed.y.toLocaleString();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    }
+                });
+                
+                // COMBINED CALENDAR YEAR BAR CHART - All Deals Comparison
+                const combinedBarCanvas = document.getElementById('barChart-combined');
+                if (combinedBarCanvas && Object.keys(results).length > 0) {
+                    // Collect all unique years across all deals
+                    const allYears = new Set();
+                    const dealYearData = {};
+                    const dealTotals = {};
+                    
+                    deals.forEach((deal) => {
+                        const result = results[deal.id];
+                        if (!result) return;
+                        
+                        const calendarYears = {};
+                        let dealTotal = 0;
+                        
+                        result.allMonthsForDisplay.forEach(month => {
+                            const year = new Date(month.startDate).getFullYear();
+                            allYears.add(year);
+                            
+                            if (!calendarYears[year]) {
+                                calendarYears[year] = 0;
+                            }
+                            calendarYears[year] += month.netObligation;
+                            dealTotal += month.netObligation;
+                        });
+                        
+                        dealYearData[deal.id] = calendarYears;
+                        dealTotals[deal.id] = dealTotal;
+                    });
+                    
+                    const sortedYears = Array.from(allYears).sort();
+                    // Add "TOTAL" as the last label
+                    const labels = [...sortedYears, 'TOTAL'];
+                    
+                    // Deal colors matching the line chart
+                    const dealColors = [
+                        'rgb(99, 102, 241)',   // Indigo
+                        'rgb(16, 185, 129)',   // Emerald
+                        'rgb(139, 92, 246)',   // Violet
+                        'rgb(245, 158, 11)'    // Amber
+                    ];
+                    
+                    const datasets = deals.map((deal, idx) => {
+                        const result = results[deal.id];
+                        if (!result) return null;
+                        
+                        // Create data array with yearly values plus total at the end
+                        const yearlyData = sortedYears.map(year => dealYearData[deal.id][year] || 0);
+                        const dataWithTotal = [...yearlyData, dealTotals[deal.id]];
+                        
+                        return {
+                            label: deal.name,
+                            data: dataWithTotal,
+                            backgroundColor: dealColors[idx % 4],
+                            borderWidth: 0
+                        };
+                    }).filter(d => d !== null);
+                    
+                    chartInstances.current['bar-combined'] = new Chart(combinedBarCanvas, {
+                        type: 'bar',
+                        data: {
+                            labels: labels,
+                            datasets: datasets
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            layout: {
+                                padding: {
+                                    bottom: 60 // Extra space for labels below bars
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    stacked: false,
+                                    title: {
+                                        display: true,
+                                        text: 'Calendar Year',
+                                        font: { size: 14, weight: 'bold' }
+                                    }
+                                },
+                                y: {
+                                    stacked: false,
+                                    beginAtZero: true,
+                                    title: {
+                                        display: true,
+                                        text: 'Total Net Obligation ($)',
+                                        font: { size: 14, weight: 'bold' }
+                                    },
+                                    ticks: {
+                                        callback: function(value) {
+                                            return '$' + value.toLocaleString();
+                                        }
+                                    }
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    position: 'top',
+                                    labels: { 
+                                        font: { size: 13, weight: 'bold' },
+                                        padding: 15,
+                                        usePointStyle: true,
+                                        pointStyle: 'rectRounded'
+                                    }
+                                },
+                                tooltip: {
+                                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                                    padding: 12,
+                                    titleFont: { size: 14, weight: 'bold' },
+                                    bodyFont: { size: 13 },
+                                    callbacks: {
+                                        label: function(context) {
+                                            return context.dataset.label + ': $' + context.parsed.y.toLocaleString();
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        plugins: [{
+                            id: 'barValueLabels',
+                            afterDatasetsDraw: function(chart) {
+                                const ctx = chart.ctx;
+                                ctx.save();
+                                
+                                chart.data.datasets.forEach((dataset, datasetIndex) => {
+                                    const meta = chart.getDatasetMeta(datasetIndex);
+                                    
+                                    meta.data.forEach((bar, index) => {
+                                        const value = dataset.data[index];
+                                        
+                                        // Format value
+                                        const formattedValue = '$' + Math.round(value).toLocaleString();
+                                        
+                                        // Position below the bar
+                                        const x = bar.x;
+                                        const y = chart.chartArea.bottom + 15 + (datasetIndex * 15);
+                                        
+                                        // Set font and color
+                                        ctx.fillStyle = dataset.backgroundColor;
+                                        ctx.font = 'bold 11px sans-serif';
+                                        ctx.textAlign = 'center';
+                                        ctx.textBaseline = 'top';
+                                        
+                                        // Draw the value
+                                        ctx.fillText(formattedValue, x, y);
+                                    });
+                                });
+                                
+                                ctx.restore();
+                            }
+                        }]
+                    });
+                }
+                
+                // COMBINED LINE CHART - Monthly Net Obligation Comparison
+                const lineCanvas = document.getElementById('lineChart-combined');
+                if (lineCanvas && Object.keys(results).length > 0) {
+                    const dealColors = [
+                        'rgb(99, 102, 241)',   // Indigo
+                        'rgb(16, 185, 129)',   // Emerald
+                        'rgb(139, 92, 246)',   // Violet
+                        'rgb(245, 158, 11)'    // Amber
+                    ];
+                    
+                    const datasets = [];
+                    let maxMonths = 0;
+                    
+                    deals.forEach((deal, idx) => {
+                        const result = results[deal.id];
+                        if (!result) return;
+                        
+                        // Use only months within the analysis period
+                        const analysisMonths = result.months.slice(0, result.analysisPeriod);
+                        const monthLabels = analysisMonths.map(m => m.month);
+                        const netObligations = analysisMonths.map(m => m.netObligation);
+                        
+                        maxMonths = Math.max(maxMonths, monthLabels.length);
+                        
+                        datasets.push({
+                            label: deal.name,
+                            data: netObligations,
+                            borderColor: dealColors[idx % 4],
+                            backgroundColor: dealColors[idx % 4].replace('rgb', 'rgba').replace(')', ', 0.1)'),
+                            borderWidth: 3,
+                            pointRadius: 0,
+                            pointHoverRadius: 5,
+                            tension: 0.1
+                        });
+                    });
+                    
+                    const allMonthLabels = Array.from({ length: maxMonths }, (_, i) => i + 1);
+                    
+                    chartInstances.current['line-combined'] = new Chart(lineCanvas, {
+                        type: 'line',
+                        data: {
+                            labels: allMonthLabels,
+                            datasets: datasets
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            interaction: {
+                                mode: 'index',
+                                intersect: false
+                            },
+                            scales: {
+                                x: {
+                                    title: {
+                                        display: true,
+                                        text: 'Month',
+                                        font: { size: 14, weight: 'bold' }
+                                    }
+                                },
+                                y: {
+                                    beginAtZero: true,
+                                    title: {
+                                        display: true,
+                                        text: 'Net Obligation ($)',
+                                        font: { size: 14, weight: 'bold' }
+                                    },
+                                    ticks: {
+                                        callback: function(value) {
+                                            return '$' + value.toLocaleString();
+                                        }
+                                    }
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    position: 'top',
+                                    labels: { 
+                                        font: { size: 13, weight: 'bold' },
+                                        padding: 15
+                                    }
+                                },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            return context.dataset.label + ': $' + context.parsed.y.toLocaleString();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+                
+                // Cleanup function
+                return () => {
+                    Object.values(chartInstances.current).forEach(chart => {
+                        if (chart) chart.destroy();
+                    });
+                };
+            }, [results, deals]);
+
+            // Deal management functions
+            const addNewDeal = () => {
+                if (deals.length >= 4) {
+                    alert('Maximum 4 deals allowed');
+                    return;
+                }
+                
+                const nextLetter = getNextDealLetter(deals);
+                let newDeal;
+                
+                if (copyFromDealId) {
+                    const dealToCopy = deals.find(d => d.id === copyFromDealId);
+                    newDeal = {
+                        ...dealToCopy,
+                        id: Date.now() + Math.random(),
+                        name: `Deal ${nextLetter}`
+                    };
+                } else {
+                    newDeal = {
+                        ...getDefaultDeal(`Deal ${nextLetter}`),
+                        id: Date.now() + Math.random()
+                    };
+                }
+                
+                setDeals([...deals, newDeal]);
+                setShowAddModal(false);
+                setCopyFromDealId(null);
+            };
+
+            const duplicateDeal = (dealId) => {
+                if (deals.length >= 4) {
+                    alert('Maximum 4 deals allowed');
+                    return;
+                }
+                
+                const dealToCopy = deals.find(d => d.id === dealId);
+                const nextLetter = getNextDealLetter(deals);
+                const newDeal = {
+                    ...dealToCopy,
+                    id: Date.now() + Math.random(),
+                    name: `Deal ${nextLetter}`
+                };
+                
+                setDeals([...deals, newDeal]);
+            };
+
+            const removeDeal = (dealId) => {
+                if (deals.length <= 1) {
+                    alert('Must have at least one deal');
+                    return;
+                }
+                
+                setDeals(deals.filter(d => d.id !== dealId));
+                const newResults = { ...results };
+                delete newResults[dealId];
+                setResults(newResults);
+            };
+
+            const updateDeal = (dealId, field, value) => {
+                setDeals(deals.map(d => {
+                    if (d.id === dealId) {
+                        const updated = { ...d, [field]: value };
+                        // If term is changed, also update analysisThroughMonth to match (unless user manually set it differently)
+                        if (field === 'term') {
+                            // Only auto-update if analysisThroughMonth currently equals the old term
+                            if (d.analysisThroughMonth === d.term) {
+                                updated.analysisThroughMonth = value;
+                            }
+                        }
+                        return updated;
+                    }
+                    return d;
+                }));
+            };
+
+            // Helper functions
+            const roundToCent = (value) => Math.round(value * 100) / 100;
+
+            const sanitizeSheetName = (name) => {
+                // Excel sheet names can't contain: \ / ? * [ ] :
+                // Also limit to 31 characters
+                return name.replace(/[\\\/\?\*\[\]:]/g, '-').substring(0, 31);
+            };
+
+            const formatCurrency = (value) => {
+                return new Intl.NumberFormat('en-US', {
+                    style: 'currency',
+                    currency: 'USD',
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                }).format(value);
+            };
+
+            const exportComparisonSummary = () => {
+                const workbook = XLSX.utils.book_new();
+                
+                // Get all calculated deals
+                const calculatedDeals = deals.filter(d => results[d.id]);
+                
+                if (calculatedDeals.length === 0) {
+                    alert('Please calculate at least one deal before exporting.');
+                    return;
+                }
+                
+                const data = [];
+                
+                // Header
+                data.push(['DEAL COMPARISON SUMMARY']);
+                data.push([]);
+                
+                // Column headers
+                const headers = ['Metric', ...calculatedDeals.map(d => d.name), 'Winner'];
+                data.push(headers);
+                
+                // Collect all metrics
+                const metrics = calculatedDeals.map(deal => {
+                    const result = results[deal.id];
+                    return {
+                        dealName: deal.name,
+                        totalCost: result.totalTenantCost,
+                        avgMonthlyCost: result.avgMonthlyRentTenant,
+                        effectiveRate: result.totalTenantCostNER,
+                        tiOutOfPocket: result.netTIOutOfPocket,
+                        freeRentMonths: deal.freeRentMonths,
+                        termLength: deal.term,
+                        suiteSize: deal.suiteSize
+                    };
+                });
+                
+                // Find winners for each metric
+                const minTotalCost = Math.min(...metrics.map(m => m.totalCost));
+                const minAvgMonthlyCost = Math.min(...metrics.map(m => m.avgMonthlyCost));
+                const minEffectiveRate = Math.min(...metrics.map(m => m.effectiveRate));
+                const minTIOutOfPocket = Math.min(...metrics.map(m => m.tiOutOfPocket));
+                const maxFreeRent = Math.max(...metrics.map(m => m.freeRentMonths));
+                
+                // Helper function to determine winner or tie
+                const getWinner = (metricKey, winningValue) => {
+                    const winners = metrics.filter(m => m[metricKey] === winningValue);
+                    if (winners.length === metrics.length || winners.length > 1) {
+                        return 'Tie';
+                    }
+                    return winners[0].dealName;
+                };
+                
+                // Total Cost
+                const totalCostRow = ['Total Cost', ...metrics.map(m => m.totalCost)];
+                totalCostRow.push(getWinner('totalCost', minTotalCost));
+                data.push(totalCostRow);
+                
+                // Avg Monthly Cost
+                const avgMonthlyRow = ['Avg Monthly Cost', ...metrics.map(m => m.avgMonthlyCost)];
+                avgMonthlyRow.push(getWinner('avgMonthlyCost', minAvgMonthlyCost));
+                data.push(avgMonthlyRow);
+                
+                // Effective Rate (NER)
+                const effectiveRateRow = ['Effective Rate ($/SF/yr)', ...metrics.map(m => m.effectiveRate)];
+                effectiveRateRow.push(getWinner('effectiveRate', minEffectiveRate));
+                data.push(effectiveRateRow);
+                
+                // TI Out of Pocket
+                const tiRow = ['TI Out of Pocket', ...metrics.map(m => m.tiOutOfPocket)];
+                tiRow.push(getWinner('tiOutOfPocket', minTIOutOfPocket));
+                data.push(tiRow);
+                
+                // Free Rent Months
+                const freeRentRow = ['Free Rent (months)', ...metrics.map(m => m.freeRentMonths)];
+                freeRentRow.push(getWinner('freeRentMonths', maxFreeRent));
+                data.push(freeRentRow);
+                
+                // Term Length
+                data.push(['Term Length (months)', ...metrics.map(m => m.termLength), 'N/A']);
+                
+                // Suite Size
+                data.push(['Suite Size (RSF)', ...metrics.map(m => m.suiteSize), 'N/A']);
+                
+                // Create worksheet
+                const ws = XLSX.utils.aoa_to_sheet(data);
+                
+                // Column widths
+                const colWidths = [{ wch: 25 }];
+                for (let i = 0; i < calculatedDeals.length + 1; i++) {
+                    colWidths.push({ wch: 18 });
+                }
+                ws['!cols'] = colWidths;
+                
+                // Add worksheet to workbook
+                XLSX.utils.book_append_sheet(workbook, ws, 'Comparison Summary');
+                
+                // Generate filename
+                const timestamp = new Date().toISOString().slice(0, 10);
+                const filename = `Deal_Comparison_Summary_${timestamp}.xlsx`;
+                
+                // Write file
+                XLSX.writeFile(workbook, filename);
+            };
+
+            const exportComparisonSummaryAsImage = () => {
+                // Get all calculated deals
+                const calculatedDeals = deals.filter(d => results[d.id]);
+                
+                if (calculatedDeals.length === 0) {
+                    alert('Please calculate at least one deal before exporting.');
+                    return;
+                }
+                
+                // Get the comparison table element
+                const tableElement = document.querySelector('#comparison-summary-table');
+                if (!tableElement) {
+                    alert('Table not found');
+                    return;
+                }
+                
+                // Create a canvas to draw the table
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                
+                // Set canvas size based on table
+                const tableRect = tableElement.getBoundingClientRect();
+                const scale = 2; // Higher resolution
+                canvas.width = tableRect.width * scale;
+                canvas.height = tableRect.height * scale;
+                ctx.scale(scale, scale);
+                
+                // White background
+                ctx.fillStyle = 'white';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // Collect metrics for rendering
+                const metrics = calculatedDeals.map(deal => {
+                    const result = results[deal.id];
+                    return {
+                        dealName: deal.name,
+                        totalCost: result.totalTenantCost,
+                        avgMonthlyCost: result.avgMonthlyRentTenant,
+                        effectiveRate: result.totalTenantCostNER,
+                        tiOutOfPocket: result.netTIOutOfPocket,
+                        freeRentMonths: deal.freeRentMonths,
+                        termLength: deal.term,
+                        suiteSize: deal.suiteSize
+                    };
+                });
+                
+                const minTotalCost = Math.min(...metrics.map(m => m.totalCost));
+                const minAvgMonthlyCost = Math.min(...metrics.map(m => m.avgMonthlyCost));
+                const minEffectiveRate = Math.min(...metrics.map(m => m.effectiveRate));
+                const minTIOutOfPocket = Math.min(...metrics.map(m => m.tiOutOfPocket));
+                const maxFreeRent = Math.max(...metrics.map(m => m.freeRentMonths));
+                
+                const getWinner = (metricKey, winningValue) => {
+                    const winners = metrics.filter(m => m[metricKey] === winningValue);
+                    if (winners.length === metrics.length || winners.length > 1) {
+                        return 'Tie';
+                    }
+                    return winners[0].dealName;
+                };
+                
+                // Drawing parameters
+                const padding = 20;
+                const cellPadding = 12;
+                const headerHeight = 80;
+                const rowHeight = 45;
+                const colWidths = [180, ...Array(calculatedDeals.length).fill(150), 150];
+                
+                let y = padding;
+                
+                // Title
+                ctx.font = 'bold 24px Arial';
+                ctx.fillStyle = '#1f2937';
+                ctx.textAlign = 'center';
+                ctx.fillText('Deal Comparison Summary', canvas.width / (2 * scale), y + 30);
+                y += headerHeight;
+                
+                // Table headers
+                ctx.fillStyle = '#f3f4f6';
+                ctx.fillRect(padding, y, colWidths.reduce((a, b) => a + b, 0), rowHeight);
+                
+                ctx.font = 'bold 14px Arial';
+                ctx.fillStyle = '#1f2937';
+                ctx.textAlign = 'left';
+                
+                let x = padding + cellPadding;
+                ctx.fillText('Metric', x, y + rowHeight / 2 + 5);
+                x += colWidths[0];
+                
+                calculatedDeals.forEach((deal, idx) => {
+                    ctx.textAlign = 'center';
+                    ctx.fillText(deal.name, x + colWidths[idx + 1] / 2, y + rowHeight / 2 + 5);
+                    x += colWidths[idx + 1];
+                });
+                
+                ctx.fillStyle = '#fef3c7';
+                const winnerX = x;
+                ctx.fillRect(winnerX, y, colWidths[colWidths.length - 1], rowHeight);
+                ctx.fillStyle = '#1f2937';
+                ctx.fillText('Winner', x + colWidths[colWidths.length - 1] / 2, y + rowHeight / 2 + 5);
+                
+                y += rowHeight;
+                
+                // Draw border lines
+                const drawLine = (x1, y1, x2, y2) => {
+                    ctx.strokeStyle = '#d1d5db';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                };
+                
+                // Row data
+                const rows = [
+                    { label: 'Total Cost', values: metrics.map(m => formatCurrency(m.totalCost)), winner: getWinner('totalCost', minTotalCost), winValues: metrics.map(m => m.totalCost === minTotalCost) },
+                    { label: 'Avg Monthly Cost', values: metrics.map(m => formatCurrency(m.avgMonthlyCost)), winner: getWinner('avgMonthlyCost', minAvgMonthlyCost), winValues: metrics.map(m => m.avgMonthlyCost === minAvgMonthlyCost) },
+                    { label: 'Effective Rate ($/SF/yr)', values: metrics.map(m => '$' + m.effectiveRate.toFixed(2)), winner: getWinner('effectiveRate', minEffectiveRate), winValues: metrics.map(m => m.effectiveRate === minEffectiveRate) },
+                    { label: 'TI Out of Pocket', values: metrics.map(m => formatCurrency(m.tiOutOfPocket)), winner: getWinner('tiOutOfPocket', minTIOutOfPocket), winValues: metrics.map(m => m.tiOutOfPocket === minTIOutOfPocket) },
+                    { label: 'Free Rent (months)', values: metrics.map(m => m.freeRentMonths.toString()), winner: getWinner('freeRentMonths', maxFreeRent), winValues: metrics.map(m => m.freeRentMonths === maxFreeRent) },
+                    { label: 'Term Length (months)', values: metrics.map(m => m.termLength.toString()), winner: 'N/A', winValues: Array(metrics.length).fill(false), isGray: true },
+                    { label: 'Suite Size (RSF)', values: metrics.map(m => m.suiteSize.toLocaleString()), winner: 'N/A', winValues: Array(metrics.length).fill(false), isGray: true }
+                ];
+                
+                rows.forEach((row, rowIdx) => {
+                    // Background color for gray rows
+                    if (row.isGray) {
+                        ctx.fillStyle = '#f9fafb';
+                        ctx.fillRect(padding, y, colWidths.reduce((a, b) => a + b, 0), rowHeight);
+                    }
+                    
+                    ctx.font = '600 13px Arial';
+                    ctx.fillStyle = '#1f2937';
+                    ctx.textAlign = 'left';
+                    
+                    x = padding + cellPadding;
+                    ctx.fillText(row.label, x, y + rowHeight / 2 + 5);
+                    x += colWidths[0];
+                    
+                    // Values with green background for winners
+                    ctx.font = '13px Arial';
+                    ctx.textAlign = 'center';
+                    row.values.forEach((value, idx) => {
+                        if (row.winValues[idx]) {
+                            ctx.fillStyle = '#d1fae5';
+                            ctx.fillRect(x, y, colWidths[idx + 1], rowHeight);
+                            ctx.fillStyle = '#1f2937';
+                            ctx.font = 'bold 13px Arial';
+                        }
+                        ctx.fillText(value, x + colWidths[idx + 1] / 2, y + rowHeight / 2 + 5);
+                        ctx.font = '13px Arial';
+                        x += colWidths[idx + 1];
+                    });
+                    
+                    // Winner column
+                    ctx.fillStyle = '#fef3c7';
+                    ctx.fillRect(winnerX, y, colWidths[colWidths.length - 1], rowHeight);
+                    ctx.fillStyle = '#1f2937';
+                    ctx.font = 'bold 13px Arial';
+                    ctx.fillText(row.winner, x + colWidths[colWidths.length - 1] / 2, y + rowHeight / 2 + 5);
+                    
+                    y += rowHeight;
+                    
+                    // Horizontal line
+                    drawLine(padding, y, padding + colWidths.reduce((a, b) => a + b, 0), y);
+                });
+                
+                // Vertical lines
+                x = padding;
+                for (let i = 0; i <= colWidths.length; i++) {
+                    drawLine(x, headerHeight + padding, x, y);
+                    if (i < colWidths.length) x += colWidths[i];
+                }
+                
+                // Convert to image and download
+                canvas.toBlob((blob) => {
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    const timestamp = new Date().toISOString().slice(0, 10);
+                    link.download = `Deal_Comparison_Summary_${timestamp}.png`;
+                    link.href = url;
+                    link.click();
+                    URL.revokeObjectURL(url);
+                });
+            };
+
+            const exportCommissionsToExcel = () => {
+                try {
+                    console.log('Export Commissions clicked');
+                    console.log('XLSX available:', typeof XLSX !== 'undefined');
+                    console.log('Deals:', deals);
+                    console.log('Results:', results);
+                    
+                    if (typeof XLSX === 'undefined') {
+                        alert('Excel library not loaded. Please refresh the page and try again.');
+                        return;
+                    }
+                    
+                    const workbook = XLSX.utils.book_new();
+                    
+                    // Get all calculated deals
+                    const calculatedDeals = deals.filter(d => results[d.id]);
+                    console.log('Calculated deals:', calculatedDeals);
+                    
+                    if (calculatedDeals.length === 0) {
+                        alert('Please calculate at least one deal before exporting.');
+                        return;
+                    }
+                
+                calculatedDeals.forEach((deal, idx) => {
+                    const result = results[deal.id];
+                    const data = [];
+                    
+                    // Deal Header
+                    data.push([`${deal.name} - Commission Calculation`]);
+                    data.push([]);
+                    
+                    // Deal Parameters
+                    data.push(['DEAL PARAMETERS']);
+                    data.push(['Suite Size (RSF):', deal.suiteSize]);
+                    data.push(['Term (months):', deal.term]);
+                    data.push(['Commencement Date:', deal.commencementDate]);
+                    data.push(['Lease Type:', deal.rateType]);
+                    data.push(['Base Rate ($/SF/yr):', deal.baseRate]);
+                    data.push(['Annual Escalation (%):', deal.annualEscalation]);
+                    if (deal.rateType === 'NNN') {
+                        data.push(['OPEX ($/SF/yr):', deal.opex]);
+                        data.push(['OPEX Escalation (%):', deal.opexEscalation]);
+                    } else {
+                        data.push(['Base Year:', deal.baseYear]);
+                        data.push(['Base Year OPEX ($/SF/yr):', deal.baseYearOpex]);
+                        data.push(['OPEX Escalation (%):', deal.opexEscalation]);
+                    }
+                    data.push(['Free Rent Months:', deal.freeRentMonths]);
+                    data.push(['Abatement %:', deal.abatementPercent]);
+                    data.push([]);
+                    
+                    // Procurement Fee Section
+                    data.push(['PROCUREMENT FEE CALCULATION']);
+                    data.push(['Multiplier:', deal.procurementMultiplier]);
+                    data.push(['Basis:', deal.procurementBasis]);
+                    if (deal.rateType === 'NNN' && deal.procurementBasis === 'Gross') {
+                        data.push(['Include OPEX in NNN Gross:', deal.includeOpexInNNNGross ? 'Yes' : 'No']);
+                    }
+                    data.push([]);
+                    
+                    // Month 1 Breakdown
+                    data.push(['Month 1 Rent Components:']);
+                    const month1 = result.months[0];
+                    data.push(['  Base Rent:', formatCurrency(month1.baseRent)]);
+                    if (deal.rateType === 'NNN' && deal.procurementBasis === 'Gross' && deal.includeOpexInNNNGross) {
+                        const originalMonthlyOpex = (deal.opex * deal.suiteSize) / 12;
+                        data.push(['  Original OPEX (non-escalated):', formatCurrency(originalMonthlyOpex)]);
+                        data.push(['  Month 1 Rent Used:', formatCurrency(month1.baseRent + originalMonthlyOpex)]);
+                    } else {
+                        data.push(['  Month 1 Rent Used:', formatCurrency(month1.baseRent)]);
+                    }
+                    data.push([]);
+                    data.push(['Procurement Fee:', formatCurrency(result.procurementFee)]);
+                    data.push([]);
+                    
+                    // Percentage Commission Section
+                    data.push(['PERCENTAGE COMMISSION CALCULATION']);
+                    data.push(['Commission Rate (%):', deal.commissionRate]);
+                    data.push(['Commission Basis:', deal.commissionBasis]);
+                    data.push([]);
+                    
+                    // Month-by-Month Table Header
+                    data.push(['Month', 'Start Date', 'Base Rate', 'Base Rent', 'Abatement', 'Net Base Rent']);
+                    
+                    // Month-by-Month Data
+                    let sumOfNetBaseRent = 0;
+                    result.months.forEach(month => {
+                        const netBaseRent = month.baseRent - month.abatement;
+                        sumOfNetBaseRent += netBaseRent;
+                        data.push([
+                            month.month,
+                            month.startDate,
+                            `$${month.baseRate.toFixed(2)}`,
+                            formatCurrency(month.baseRent),
+                            formatCurrency(month.abatement),
+                            formatCurrency(netBaseRent)
+                        ]);
+                    });
+                    
+                    data.push([]);
+                    data.push(['Sum of (Base Rent - Abatement):', formatCurrency(sumOfNetBaseRent)]);
+                    data.push([]);
+                    
+                    // Total Consideration Calculation
+                    data.push(['TOTAL CONSIDERATION:']);
+                    if (deal.rateType === 'FS' || deal.commissionBasis === 'Net') {
+                        data.push(['  = Sum of (Base Rent - Abatement)']);
+                        data.push(['Total Consideration:', formatCurrency(sumOfNetBaseRent)]);
+                    } else {
+                        // NNN Gross
+                        const originalMonthlyOpex = (deal.opex * deal.suiteSize) / 12;
+                        const totalOriginalOpex = originalMonthlyOpex * deal.term;
+                        data.push(['  = Sum of (Base Rent - Abatement) + (Original OPEX × Term)']);
+                        data.push(['  Sum of (Base Rent - Abatement):', formatCurrency(sumOfNetBaseRent)]);
+                        data.push(['  Original Monthly OPEX:', formatCurrency(originalMonthlyOpex)]);
+                        data.push(['  Total Original OPEX (× ' + deal.term + ' months):', formatCurrency(totalOriginalOpex)]);
+                        data.push(['Total Consideration:', formatCurrency(sumOfNetBaseRent + totalOriginalOpex)]);
+                    }
+                    data.push([]);
+                    
+                    // Commission Calculation
+                    data.push(['COMMISSION CALCULATION:']);
+                    data.push(['Total Consideration:', formatCurrency(
+                        deal.rateType === 'NNN' && deal.commissionBasis === 'Gross' 
+                            ? sumOfNetBaseRent + ((deal.opex * deal.suiteSize) / 12 * deal.term)
+                            : sumOfNetBaseRent
+                    )]);
+                    data.push(['Less: Procurement Fee:', formatCurrency(result.procurementFee)]);
+                    const considerationMinusProcurement = (deal.rateType === 'NNN' && deal.commissionBasis === 'Gross' 
+                        ? sumOfNetBaseRent + ((deal.opex * deal.suiteSize) / 12 * deal.term)
+                        : sumOfNetBaseRent) - result.procurementFee;
+                    data.push(['Net Amount for Commission:', formatCurrency(considerationMinusProcurement)]);
+                    data.push(['Commission Rate:', deal.commissionRate + '%']);
+                    data.push(['Percentage Commission:', formatCurrency(result.percentageCommission)]);
+                    data.push([]);
+                    
+                    // Summary
+                    data.push(['COMMISSION SUMMARY']);
+                    data.push(['Procurement Fee:', formatCurrency(result.procurementFee)]);
+                    data.push(['Percentage Commission:', formatCurrency(result.percentageCommission)]);
+                    data.push(['Total Commissions:', formatCurrency(result.totalCommissions)]);
+                    
+                    // Create worksheet
+                    const ws = XLSX.utils.aoa_to_sheet(data);
+                    
+                    // Set column widths
+                    ws['!cols'] = [
+                        { wch: 35 },
+                        { wch: 15 },
+                        { wch: 15 },
+                        { wch: 15 },
+                        { wch: 15 },
+                        { wch: 15 }
+                    ];
+                    
+                    // Add worksheet to workbook
+                    XLSX.utils.book_append_sheet(workbook, ws, sanitizeSheetName(deal.name));
+                });
+                
+                // Generate filename with timestamp
+                const timestamp = new Date().toISOString().slice(0, 10);
+                const filename = `Commission_Calculations_${timestamp}.xlsx`;
+                
+                console.log('About to write file:', filename);
+                // Write file
+                XLSX.writeFile(workbook, filename);
+                console.log('File written successfully');
+                } catch (error) {
+                    console.error('Error in exportCommissionsToExcel:', error);
+                    alert('Error exporting: ' + error.message);
+                }
+            };
+
+            const exportBaseRentSchedule = () => {
+                try {
+                    console.log('Export Base Rent Schedule clicked');
+                    
+                    if (typeof XLSX === 'undefined') {
+                        alert('Excel library not loaded. Please refresh the page and try again.');
+                        return;
+                    }
+                    
+                    const workbook = XLSX.utils.book_new();
+                    
+                    // Get all calculated deals
+                    const calculatedDeals = deals.filter(d => results[d.id]);
+                    
+                    if (calculatedDeals.length === 0) {
+                        alert('Please calculate at least one deal before exporting.');
+                        return;
+                    }
+                
+                calculatedDeals.forEach((deal, idx) => {
+                    const result = results[deal.id];
+                    const data = [];
+                    
+                    // Deal Header
+                    data.push([`${deal.name} - Base Rent Schedule`]);
+                    data.push([]);
+                    
+                    // Deal Info
+                    data.push(['DEAL INFORMATION']);
+                    data.push(['Deal Name:', deal.name]);
+                    data.push(['Suite Size (RSF):', deal.suiteSize]);
+                    data.push(['Rate Type:', deal.rateType]);
+                    if (deal.rateType === 'NNN') {
+                        data.push(['OPEX ($/SF/yr):', deal.opex]);
+                    } else {
+                        data.push(['Base Year OPEX ($/SF/yr):', deal.baseYearOpex]);
+                    }
+                    data.push([]);
+                    
+                    // Free Rent Details
+                    data.push(['FREE RENT DETAILS']);
+                    data.push(['Free Rent Months:', deal.freeRentMonths]);
+                    data.push(['Abatement Percentage:', deal.abatementPercent + '%']);
+                    if (deal.freeRentMonths > 0) {
+                        data.push(['Free Rent Period:', `Months 1-${deal.freeRentMonths}`]);
+                    } else {
+                        data.push(['Free Rent Period:', 'None']);
+                    }
+                    data.push([]);
+                    data.push(['NOTE: The table below shows full base rent amounts, ignoring any free rent abatement.']);
+                    data.push([]);
+                    
+                    // Table Header
+                    data.push(['Months', 'Base Rate $/SF/yr', 'Base Rate Annual', 'Base Rate Monthly', 'Total Period Amount']);
+                    
+                    // Calculate periods (12-month increments)
+                    const periods = [];
+                    let currentMonth = 1;
+                    
+                    while (currentMonth <= deal.term) {
+                        const periodEnd = Math.min(currentMonth + 11, deal.term);
+                        const monthsInPeriod = periodEnd - currentMonth + 1;
+                        
+                        // Get the base rate for this period (from the first month of the period)
+                        const periodMonth = result.months[currentMonth - 1];
+                        const baseRatePerSF = periodMonth.baseRate;
+                        const baseRateAnnual = baseRatePerSF * deal.suiteSize;
+                        const baseRateMonthly = baseRateAnnual / 12;
+                        const totalPeriodAmount = baseRateMonthly * monthsInPeriod;
+                        
+                        periods.push({
+                            months: `Months ${currentMonth}-${periodEnd}`,
+                            baseRatePerSF: baseRatePerSF,
+                            baseRateAnnual: baseRateAnnual,
+                            baseRateMonthly: baseRateMonthly,
+                            totalPeriodAmount: totalPeriodAmount
+                        });
+                        
+                        currentMonth = periodEnd + 1;
+                    }
+                    
+                    // Add period data to sheet
+                    periods.forEach(period => {
+                        data.push([
+                            period.months,
+                            `$${period.baseRatePerSF.toFixed(2)}`,
+                            formatCurrency(period.baseRateAnnual),
+                            formatCurrency(period.baseRateMonthly),
+                            formatCurrency(period.totalPeriodAmount)
+                        ]);
+                    });
+                    
+                    // Add totals
+                    data.push([]);
+                    const totalAllPeriods = periods.reduce((sum, p) => sum + p.totalPeriodAmount, 0);
+                    data.push(['TOTAL BASE RENT (ALL PERIODS):', '', '', '', formatCurrency(totalAllPeriods)]);
+                    
+                    // Create worksheet
+                    const ws = XLSX.utils.aoa_to_sheet(data);
+                    
+                    // Set column widths
+                    ws['!cols'] = [
+                        { wch: 20 },  // Months
+                        { wch: 20 },  // Base Rate $/SF/yr
+                        { wch: 20 },  // Base Rate Annual
+                        { wch: 20 },  // Base Rate Monthly
+                        { wch: 25 }   // Total Period Amount
+                    ];
+                    
+                    // Add worksheet to workbook
+                    XLSX.utils.book_append_sheet(workbook, ws, sanitizeSheetName(deal.name));
+                });
+                
+                // Generate filename with timestamp
+                const timestamp = new Date().toISOString().slice(0, 10);
+                const filename = `Base_Rent_Schedule_${timestamp}.xlsx`;
+                
+                // Write file
+                XLSX.writeFile(workbook, filename);
+                } catch (error) {
+                    console.error('Error in exportBaseRentSchedule:', error);
+                    alert('Error exporting: ' + error.message);
+                }
+            };
+
+            const exportMonthByMonth = () => {
+                try {
+                    console.log('Export Month-by-Month clicked');
+                    
+                    if (typeof XLSX === 'undefined') {
+                        alert('Excel library not loaded. Please refresh the page and try again.');
+                        return;
+                    }
+                    
+                    const workbook = XLSX.utils.book_new();
+                
+                // Get all calculated deals
+                const calculatedDeals = deals.filter(d => results[d.id]);
+                
+                if (calculatedDeals.length === 0) {
+                    alert('Please calculate at least one deal before exporting.');
+                    return;
+                }
+                
+                calculatedDeals.forEach((deal, idx) => {
+                    const result = results[deal.id];
+                    const data = [];
+                    
+                    // Deal Header
+                    data.push([`${deal.name} - Month-by-Month Breakdown`]);
+                    data.push([]);
+                    
+                    // Deal Information
+                    data.push(['DEAL INFORMATION']);
+                    data.push(['Deal Name:', deal.name]);
+                    data.push(['Suite Size (RSF):', deal.suiteSize]);
+                    data.push(['Term (months):', deal.term]);
+                    data.push(['Rate Type:', deal.rateType]);
+                    data.push(['Base Rate ($/SF/yr):', deal.baseRate]);
+                    data.push(['Annual Escalation (%):', deal.annualEscalation]);
+                    
+                    if (deal.rateType === 'FS') {
+                        data.push(['Base Year:', deal.baseYear]);
+                        data.push(['Base Year OPEX ($/SF/yr):', deal.baseYearOpex]);
+                    } else {
+                        data.push(['OPEX ($/SF/yr):', deal.opex]);
+                    }
+                    data.push(['OPEX Escalation (%):', deal.opexEscalation]);
+                    data.push([]);
+                    
+                    // Free Rent Information
+                    data.push(['FREE RENT']);
+                    data.push(['Free Rent Months:', deal.freeRentMonths]);
+                    data.push(['Abatement Percentage:', deal.abatementPercent + '%']);
+                    data.push([]);
+                    
+                    // TI Information
+                    data.push(['TENANT IMPROVEMENTS']);
+                    data.push(['TI Total Cost ($/SF):', deal.tiTotalCost]);
+                    data.push(['TI Allowance ($/SF):', deal.tiAllowance]);
+                    data.push(['TI Overage:', result.tiOverage]);
+                    data.push(['TI Leftover:', result.tiLeftover]);
+                    data.push([]);
+                    
+                    // Parking Information
+                    data.push(['PARKING']);
+                    data.push(['Parking Spaces:', deal.parkingSpaces]);
+                    data.push(['Parking Rate Type:', deal.parkingRateType]);
+                    data.push(['Parking Rate ($/month):', deal.parkingRate]);
+                    data.push(['Parking Escalation (%):', deal.parkingEscalation]);
+                    data.push(['Free Parking Months:', deal.freeParkingMonths]);
+                    data.push([]);
+                    
+                    // Customer Validations Information
+                    data.push(['CUSTOMER VALIDATIONS']);
+                    data.push(['Validations Cost ($/month):', deal.validationsCost]);
+                    data.push(['Validations Escalation (%):', deal.validationsEscalation || deal.parkingEscalation]);
+                    data.push(['Include in NER:', deal.includeValidationsInNER ? 'Yes' : 'No']);
+                    data.push([]);
+                    data.push([]);
+                    
+                    // Calendar Year Breakdown
+                    data.push(['CALENDAR YEAR BREAKDOWN']);
+                    data.push([]);
+                    data.push(['Calendar Year', 'Pre-Commencement Obligation', 'New Lease Expenditure', 'Total Annual Expenditure']);
+                    
+                    // Calculate calendar year totals
+                    const calendarYears = {};
+                    
+                    // Add pre-commencement obligations
+                    result.allMonthsForTable.forEach(month => {
+                        if (month.isPreCommencement) {
+                            const year = new Date(month.startDate).getFullYear();
+                            if (!calendarYears[year]) {
+                                calendarYears[year] = { preCommencement: 0, newLease: 0 };
+                            }
+                            calendarYears[year].preCommencement += month.netRent;
+                        } else {
+                            // New lease months
+                            const year = new Date(month.startDate).getFullYear();
+                            if (!calendarYears[year]) {
+                                calendarYears[year] = { preCommencement: 0, newLease: 0 };
+                            }
+                            // Net expenditure = gross - abatement - TI credit + parking + validations + TI overage + termination fee
+                            const netExpenditure = month.grossRent - month.abatement - month.tiRentCredit + month.parking + month.validations + month.tiOverage + month.terminationFee;
+                            calendarYears[year].newLease += netExpenditure;
+                        }
+                    });
+                    
+                    // Sort years and add to data
+                    Object.keys(calendarYears).sort().forEach(year => {
+                        const yearData = calendarYears[year];
+                        const total = roundToCent(yearData.preCommencement + yearData.newLease);
+                        data.push([
+                            year,
+                            roundToCent(yearData.preCommencement),
+                            roundToCent(yearData.newLease),
+                            total
+                        ]);
+                    });
+                    
+                    // Grand total
+                    const grandTotalPre = Object.values(calendarYears).reduce((sum, y) => sum + y.preCommencement, 0);
+                    const grandTotalNew = Object.values(calendarYears).reduce((sum, y) => sum + y.newLease, 0);
+                    const grandTotal = roundToCent(grandTotalPre + grandTotalNew);
+                    
+                    data.push([]);
+                    data.push([
+                        'TOTAL',
+                        roundToCent(grandTotalPre),
+                        roundToCent(grandTotalNew),
+                        grandTotal
+                    ]);
+                    
+                    data.push([]);
+                    data.push([]);
+                    
+                    // Month-by-Month Table Header
+                    data.push([
+                        'Month',
+                        'Start Date',
+                        'Base Rate ($/SF)',
+                        'OPEX Rate ($/SF)',
+                        'Base Rent ($)',
+                        'OPEX Charged ($)',
+                        'Gross Rent ($)',
+                        'Abatement ($)',
+                        'TI Rent Credit ($)',
+                        'Parking ($)',
+                        'Validations ($)',
+                        'TI Overage ($)',
+                        'Termination Fee ($)',
+                        'Net Obligation ($)'
+                    ]);
+                    
+                    // Month-by-Month Data (includes pre-commencement if applicable)
+                    result.allMonthsForTable.forEach(month => {
+                        data.push([
+                            month.month,
+                            month.startDate,
+                            month.isPreCommencement ? '' : month.baseRate,
+                            month.isPreCommencement ? '' : month.opexRate,
+                            month.isPreCommencement ? '' : month.baseRent,
+                            month.isPreCommencement ? '' : month.opexCharged,
+                            month.isPreCommencement ? '' : month.grossRent,
+                            month.isPreCommencement ? '' : month.abatement,
+                            month.isPreCommencement ? '' : (month.tiRentCredit || ''),
+                            month.isPreCommencement ? '' : month.parking,
+                            month.isPreCommencement ? '' : month.validations,
+                            month.isPreCommencement ? '' : (month.tiOverage || ''),
+                            month.isPreCommencement ? '' : (month.terminationFee || ''),
+                            month.netObligation
+                        ]);
+                    });
+                    
+                    // Summary totals (only for lease months, not pre-commencement)
+                    const totalTIOverage = result.months.reduce((sum, m) => sum + m.tiOverage, 0);
+                    const totalTIRentCredit = result.months.reduce((sum, m) => sum + m.tiRentCredit, 0);
+                    const totalTerminationFee = result.months.reduce((sum, m) => sum + m.terminationFee, 0);
+                    const totalNetObligation = result.allMonthsForTable.reduce((sum, m) => sum + m.netObligation, 0);
+                    
+                    data.push([]);
+                    data.push(['TOTALS', '', '', '', 
+                        result.totalGrossRent,
+                        result.totalOpexCharged,
+                        '',
+                        result.totalAbatement,
+                        totalTIRentCredit || '',
+                        result.totalParkingCharged,
+                        result.totalValidationsCharged,
+                        totalTIOverage || '',
+                        totalTerminationFee || '',
+                        totalNetObligation
+                    ]);
+                    
+                    // Create worksheet
+                    const ws = XLSX.utils.aoa_to_sheet(data);
+                    
+                    // Set column widths
+                    ws['!cols'] = [
+                        { wch: 8 },   // Month
+                        { wch: 12 },  // Start Date
+                        { wch: 16 },  // Base Rate
+                        { wch: 16 },  // OPEX Rate
+                        { wch: 15 },  // Base Rent
+                        { wch: 15 },  // OPEX Charged
+                        { wch: 15 },  // Gross Rent
+                        { wch: 15 },  // Abatement
+                        { wch: 15 },  // TI Rent Credit
+                        { wch: 12 },  // Parking
+                        { wch: 12 },  // Validations
+                        { wch: 15 },  // TI Overage
+                        { wch: 16 },  // Termination Fee
+                        { wch: 15 }   // Net Obligation
+                    ];
+                    
+                    // Add worksheet to workbook
+                    XLSX.utils.book_append_sheet(workbook, ws, sanitizeSheetName(deal.name));
+                });
+                
+                // Generate filename with timestamp
+                const timestamp = new Date().toISOString().slice(0, 10);
+                const filename = `Month_by_Month_Breakdown_${timestamp}.xlsx`;
+                
+                // Write file
+                XLSX.writeFile(workbook, filename);
+                } catch (error) {
+                    console.error('Error in exportMonthByMonth:', error);
+                    alert('Error exporting: ' + error.message);
+                }
+            };
+            
+            const exportSingleChart = (canvasId, filename) => {
+                const canvas = document.getElementById(canvasId);
+                if (canvas) {
+                    const url = canvas.toDataURL('image/png');
+                    const link = document.createElement('a');
+                    link.download = filename;
+                    link.href = url;
+                    link.click();
+                } else {
+                    alert('Chart not found');
+                }
+            };
+
+            const exportAllPieCharts = () => {
+                const calculatedDeals = deals.filter(d => results[d.id]);
+                
+                if (calculatedDeals.length === 0) {
+                    alert('Please calculate at least one deal before exporting.');
+                    return;
+                }
+                
+                // Create a large canvas to hold all pie charts side by side
+                const combinedCanvas = document.createElement('canvas');
+                const ctx = combinedCanvas.getContext('2d');
+                
+                // Get all pie chart canvases
+                const pieCanvases = calculatedDeals.map(deal => 
+                    document.getElementById(`pieChart-${deal.id}`)
+                ).filter(c => c !== null);
+                
+                if (pieCanvases.length === 0) {
+                    alert('No pie charts found');
+                    return;
+                }
+                
+                // Calculate dimensions
+                const chartWidth = 500;
+                const chartHeight = 500;
+                const padding = 40;
+                const titleHeight = 60;
+                
+                combinedCanvas.width = (chartWidth * pieCanvases.length) + (padding * (pieCanvases.length + 1));
+                combinedCanvas.height = chartHeight + titleHeight + padding * 2;
+                
+                // White background
+                ctx.fillStyle = 'white';
+                ctx.fillRect(0, 0, combinedCanvas.width, combinedCanvas.height);
+                
+                // Draw title
+                ctx.font = 'bold 28px Arial';
+                ctx.fillStyle = '#1f2937';
+                ctx.textAlign = 'center';
+                ctx.fillText('Total Lease Cost Breakdown - All Deals', combinedCanvas.width / 2, padding + 35);
+                
+                // Draw each pie chart
+                let x = padding;
+                const y = titleHeight + padding;
+                
+                pieCanvases.forEach((canvas, idx) => {
+                    ctx.drawImage(canvas, x, y, chartWidth, chartHeight);
+                    x += chartWidth + padding;
+                });
+                
+                // Download the combined image
+                const url = combinedCanvas.toDataURL('image/png');
+                const link = document.createElement('a');
+                const timestamp = new Date().toISOString().slice(0, 10);
+                link.download = `All_Deals_Cost_Breakdown_${timestamp}.png`;
+                link.href = url;
+                link.click();
+            };
+
+            const getOpexEscalationMonths = (commencementDate, term) => {
+                // Parse date string directly to avoid timezone issues
+                const [year, month, day] = commencementDate.split('-').map(Number);
+                const startMonth = month - 1; // Convert to 0-indexed (0 = January, 3 = April, etc.)
+                const escalationMonths = [];
+                
+                if (startMonth === 0) {
+                    for (let i = 13; i <= term; i += 12) {
+                        escalationMonths.push(i);
+                    }
+                } else {
+                    const monthsToJanuary = 12 - startMonth;
+                    for (let i = monthsToJanuary + 1; i <= term; i += 12) {
+                        escalationMonths.push(i);
+                    }
+                }
+                
+                return escalationMonths;
+            };
+
+            const calculateAmortization = (principal, annualRate, termMonths, monthsPassed) => {
+                if (annualRate === 0) {
+                    const monthlyAmortization = roundToCent(principal / termMonths);
+                    const totalAmortized = roundToCent(monthlyAmortization * monthsPassed);
+                    const unamortizedBalance = roundToCent(Math.max(0, principal - totalAmortized));
+                    return {
+                        monthlyPayment: monthlyAmortization,
+                        totalAmortized,
+                        unamortizedBalance
+                    };
+                }
+                
+                const monthlyRate = annualRate / 100 / 12;
+                const n = termMonths;
+                const k = monthsPassed;
+                
+                const monthlyPayment = roundToCent(
+                    principal * (monthlyRate * Math.pow(1 + monthlyRate, n)) / 
+                    (Math.pow(1 + monthlyRate, n) - 1)
+                );
+                
+                const remainingBalance = roundToCent(
+                    principal * (Math.pow(1 + monthlyRate, n) - Math.pow(1 + monthlyRate, k)) /
+                    (Math.pow(1 + monthlyRate, n) - 1)
+                );
+                
+                const totalAmortized = roundToCent(principal - remainingBalance);
+                
+                return {
+                    monthlyPayment,
+                    totalAmortized,
+                    unamortizedBalance: remainingBalance
+                };
+            };
+
+            const calculateDeal = (deal) => {
+                // First, calculate TI amounts to determine how free rent will be applied
+                const tiOverage = roundToCent(Math.max(0, deal.tiTotalCost - deal.tiAllowance) * deal.suiteSize);
+                const tiLeftover = roundToCent(Math.max(0, deal.tiAllowance - deal.tiTotalCost) * deal.suiteSize);
+                
+                // Calculate total potential free rent value for the free rent period
+                const monthlyBaseRentEstimate = roundToCent((deal.baseRate * deal.suiteSize) / 12);
+                const totalPotentialFreeRent = roundToCent(monthlyBaseRentEstimate * deal.freeRentMonths * (deal.abatementPercent / 100));
+                
+                // Determine how much free rent is applied to TI overage
+                let freeRentAppliedToTI = 0;
+                let effectiveFreeRentMonths = deal.freeRentMonths;
+                let remainingFreeRentValue = totalPotentialFreeRent;
+                
+                if (deal.canApplyFreeRentToTI && tiOverage > 0) {
+                    freeRentAppliedToTI = roundToCent(Math.min(tiOverage, totalPotentialFreeRent));
+                    remainingFreeRentValue = roundToCent(totalPotentialFreeRent - freeRentAppliedToTI);
+                }
+                
+                // Determine leftover TI credit (only if NOT applying free rent to TI overage)
+                let creditFromLeftoverTI = 0;
+                if (deal.canApplyLeftoverTIToRent && tiLeftover > 0) {
+                    if (deal.leftoverTICap > 0) {
+                        const capAmount = roundToCent(deal.leftoverTICap * deal.suiteSize);
+                        creditFromLeftoverTI = roundToCent(Math.min(tiLeftover, capAmount));
+                    } else {
+                        creditFromLeftoverTI = tiLeftover;
+                    }
+                }
+                
+                const months = [];
+                const opexEscalationMonths = getOpexEscalationMonths(deal.commencementDate, deal.term);
+                
+                let currentBaseRate = deal.baseRate;
+                // For FS, start opex at baseYearOpex; for NNN, use opex field
+                let currentOpexRate = deal.rateType === "FS" ? deal.baseYearOpex : deal.opex;
+                let currentParkingRate = deal.parkingRate;
+                let currentValidationsRate = deal.validationsCost;
+                
+                // Track remaining free rent value and TI credit
+                let remainingFreeRentForAbatement = remainingFreeRentValue;
+                let remainingTICredit = creditFromLeftoverTI;
+                
+                // Parse commencement date without timezone issues
+                // Input format: "YYYY-MM-DD" from date input
+                const [year, month, day] = deal.commencementDate.split('-').map(Number);
+                const commencementMonth = month - 1; // Convert to 0-indexed
+                const commencementYear = year;
+                
+                for (let month = 1; month <= deal.term; month++) {
+                    // Calculate month start date - always use 1st of the month
+                    const monthStartDate = new Date(commencementYear, commencementMonth + (month - 1), 1);
+                    const monthStartString = `${String(monthStartDate.getMonth() + 1).padStart(2, '0')}/${String(monthStartDate.getDate()).padStart(2, '0')}/${monthStartDate.getFullYear()}`;
+                    
+                    const hasBaseEscalation = month > 1 && (month - 1) % 12 === 0;
+                    if (hasBaseEscalation) {
+                        currentBaseRate = roundToCent(currentBaseRate * (1 + deal.annualEscalation / 100));
+                    }
+                    
+                    // Check for opex escalation (happens every January, but not the first month of the lease)
+                    const isJanuary = monthStartDate.getMonth() === 0; // January is month 0
+                    const hasOpexEscalation = month > 1 && isJanuary;
+                    if (hasOpexEscalation) {
+                        currentOpexRate = roundToCent(currentOpexRate * (1 + deal.opexEscalation / 100));
+                    }
+                    
+                    const hasParkingEscalation = month > 1 && (month - 1) % 12 === 0 && deal.parkingRateType === "Per Space/Month";
+                    if (hasParkingEscalation) {
+                        currentParkingRate = roundToCent(currentParkingRate * (1 + deal.parkingEscalation / 100));
+                    }
+                    
+                    const hasValidationsEscalation = month > 1 && (month - 1) % 12 === 0 && deal.validationsCost > 0;
+                    if (hasValidationsEscalation) {
+                        const escRate = deal.validationsEscalation || deal.parkingEscalation;
+                        currentValidationsRate = roundToCent(currentValidationsRate * (1 + escRate / 100));
+                    }
+                    
+                    const monthlyBaseRent = roundToCent((currentBaseRate * deal.suiteSize) / 12);
+                    const monthlyOpex = roundToCent((currentOpexRate * deal.suiteSize) / 12);
+                    
+                    // Determine calendar year for this month
+                    const monthDate = new Date(commencementYear, commencementMonth + (month - 1), 1);
+                    const calendarYear = monthDate.getFullYear();
+                    
+                    // Calculate opex charged based on rate type
+                    let monthlyOpexCharged;
+                    const isFreeRentMonth = month <= deal.freeRentMonths;
+                    
+                    if (deal.rateType === "FS") {
+                        // Full Service: charge overage only after base year
+                        if (calendarYear <= deal.baseYear) {
+                            // Pre-base year or base year itself: $0 charged
+                            monthlyOpexCharged = 0;
+                        } else {
+                            // After base year: charge overage
+                            const overage = currentOpexRate - deal.baseYearOpex;
+                            if (overage > 0) {
+                                monthlyOpexCharged = roundToCent((overage * deal.suiteSize) / 12);
+                            } else {
+                                monthlyOpexCharged = 0;
+                            }
+                        }
+                    } else {
+                        // NNN: charge full opex (or $0 during free rent if setting is off)
+                        if (isFreeRentMonth && !deal.chargeOpexDuringAbatement) {
+                            monthlyOpexCharged = 0;
+                        } else {
+                            monthlyOpexCharged = monthlyOpex;
+                        }
+                    }
+                    
+                    // Calculate gross rent (base + opex charged)
+                    const monthlyGrossRent = roundToCent(monthlyBaseRent + monthlyOpexCharged);
+                    
+                    // Calculate abatement - now based on remaining free rent value
+                    let monthlyAbatement = 0;
+                    if (remainingFreeRentForAbatement > 0) {
+                        if (deal.rateType === "FS") {
+                            // FS: abate full gross rent
+                            const maxAbatement = roundToCent(monthlyGrossRent * (deal.abatementPercent / 100));
+                            monthlyAbatement = roundToCent(Math.min(maxAbatement, remainingFreeRentForAbatement));
+                        } else {
+                            // NNN: abate base rent only
+                            const maxAbatement = roundToCent(monthlyBaseRent * (deal.abatementPercent / 100));
+                            monthlyAbatement = roundToCent(Math.min(maxAbatement, remainingFreeRentForAbatement));
+                        }
+                        remainingFreeRentForAbatement = roundToCent(remainingFreeRentForAbatement - monthlyAbatement);
+                    }
+                    
+                    const monthlyParkingObligation = deal.parkingRateType === "Per Space/Month" ?
+                        roundToCent(currentParkingRate * deal.parkingSpaces) : 0;
+                    const isFreeParkingMonth = month <= deal.freeParkingMonths;
+                    const monthlyParkingCharged = (deal.parkingRateType === "Per Space/Month" && !isFreeParkingMonth) ?
+                        monthlyParkingObligation : 0;
+                    
+                    const monthlyValidationsCharged = currentValidationsRate;
+                    
+                    // TI Overage - only show in Month 1
+                    const monthlyTIOverage = (month === 1) ? tiOverage : 0;
+                    
+                    // TI Rent Credit - apply sequentially to reduce gross rent after abatement
+                    let monthlyTIRentCredit = 0;
+                    const rentOwedBeforeCredit = roundToCent(monthlyGrossRent - monthlyAbatement);
+                    if (remainingTICredit > 0 && rentOwedBeforeCredit > 0) {
+                        monthlyTIRentCredit = roundToCent(Math.min(remainingTICredit, rentOwedBeforeCredit));
+                        remainingTICredit = roundToCent(remainingTICredit - monthlyTIRentCredit);
+                    }
+                    
+                    // Net Rent = Gross - Abatement - TI Credit + Parking (excluding validations)
+                    const monthlyNetRent = roundToCent(monthlyGrossRent - monthlyAbatement - monthlyTIRentCredit + monthlyParkingCharged);
+                    
+                    // Net Obligation = Net Rent + Validations + TI Overage (month 1 only)
+                    const monthlyNetObligation = roundToCent(monthlyNetRent + monthlyValidationsCharged + monthlyTIOverage);
+                    
+                    // For display: FS shows overage only, NNN shows full rate
+                    let opexRateDisplay;
+                    if (deal.rateType === "FS") {
+                        if (calendarYear <= deal.baseYear) {
+                            opexRateDisplay = 0; // Pre-base year or base year
+                        } else {
+                            const overage = currentOpexRate - deal.baseYearOpex;
+                            opexRateDisplay = overage > 0 ? overage : 0;
+                        }
+                    } else {
+                        opexRateDisplay = currentOpexRate; // NNN shows full rate
+                    }
+                    
+                    months.push({
+                        month,
+                        startDate: monthStartString,
+                        baseRate: currentBaseRate,
+                        opexRate: opexRateDisplay,
+                        parkingRate: currentParkingRate,
+                        baseRent: monthlyBaseRent,
+                        grossRent: monthlyGrossRent,
+                        abatement: monthlyAbatement,
+                        opexCharged: monthlyOpexCharged,
+                        parking: monthlyParkingCharged,
+                        validations: monthlyValidationsCharged,
+                        tiOverage: monthlyTIOverage,
+                        tiRentCredit: monthlyTIRentCredit,
+                        terminationFee: 0,
+                        netRent: monthlyNetRent,
+                        netObligation: monthlyNetObligation,
+                        hasBaseEscalation,
+                        hasOpexEscalation,
+                        hasParkingEscalation,
+                        hasValidationsEscalation
+                    });
+                }
+                
+                // Add pre-commencement obligation months for display (but not included in calculations)
+                const preCommencementMonths = [];
+                if (deal.includeExistingObligation && deal.existingObligationMonths && deal.existingObligationMonths.length > 0) {
+                    const [year, month, day] = deal.commencementDate.split('-').map(Number);
+                    
+                    for (let i = 0; i < deal.existingObligationMonths.length; i++) {
+                        const monthDate = new Date(year, i, 1);
+                        const monthStartString = `${String(monthDate.getMonth() + 1).padStart(2, '0')}/${String(monthDate.getDate()).padStart(2, '0')}/${monthDate.getFullYear()}`;
+                        const preMonthLabel = `Pre-${deal.existingObligationMonths.length - i}`;
+                        
+                        preCommencementMonths.push({
+                            month: preMonthLabel,
+                            startDate: monthStartString,
+                            baseRate: 0,
+                            opexRate: 0,
+                            parkingRate: 0,
+                            baseRent: 0,
+                            grossRent: 0,
+                            abatement: 0,
+                            opexCharged: 0,
+                            parking: 0,
+                            validations: 0,
+                            tiOverage: 0,
+                            tiRentCredit: 0,
+                            terminationFee: 0,
+                            netRent: deal.existingObligationMonths[i] || 0,
+                            netObligation: deal.existingObligationMonths[i] || 0,
+                            hasBaseEscalation: false,
+                            hasOpexEscalation: false,
+                            hasParkingEscalation: false,
+                            hasValidationsEscalation: false,
+                            isPreCommencement: true
+                        });
+                    }
+                }
+                
+                // Combine pre-commencement months with lease months for display
+                const analysisPeriod = Math.min(deal.analysisThroughMonth, deal.term);
+                const analysisMonths = months.slice(0, analysisPeriod);
+                
+                // For charts and calendar year calculations, use only analysis period
+                const allMonthsForDisplay = [...preCommencementMonths, ...analysisMonths];
+                
+                // For the month-by-month table, show ALL months
+                const allMonthsForTable = [...preCommencementMonths, ...months];
+                
+                const totalGrossRent = roundToCent(analysisMonths.reduce((sum, m) => sum + m.grossRent, 0));
+                const totalAbatement = roundToCent(analysisMonths.reduce((sum, m) => sum + m.abatement, 0));
+                const totalOpexCharged = roundToCent(analysisMonths.reduce((sum, m) => sum + m.opexCharged, 0));
+                const totalNetRent = roundToCent(analysisMonths.reduce((sum, m) => sum + m.netRent, 0));
+                const totalParkingCharged = roundToCent(analysisMonths.reduce((sum, m) => sum + m.parking, 0));
+                const totalValidationsCharged = roundToCent(analysisMonths.reduce((sum, m) => sum + m.validations, 0));
+                
+                // Calculate free parking value using parking rate * spaces * free months
+                const freeParkingValue = deal.parkingRateType === "Per Space/Month" ?
+                    roundToCent(deal.parkingRate * deal.parkingSpaces * deal.freeParkingMonths) : 0;
+                
+                const netRentNER = roundToCent((totalNetRent / deal.suiteSize / analysisPeriod) * 12);
+                
+                // Calculate net TI out of pocket (already calculated tiOverage and freeRentAppliedToTI earlier)
+                const netTIOutOfPocket = roundToCent(tiOverage - freeRentAppliedToTI);
+                
+                let procurementFee = 0;
+                if (deal.procurementMultiplier > 0 && months.length > 0) {
+                    const month1BaseRent = months[0].baseRent;
+                    
+                    if (deal.rateType === "FS") {
+                        // FS: Always use Base Rent only
+                        procurementFee = roundToCent(month1BaseRent * deal.procurementMultiplier);
+                    } else if (deal.rateType === "NNN") {
+                        if (deal.procurementBasis === "Gross" && deal.includeOpexInNNNGross) {
+                            // NNN Gross: Use Base Rent + Original OPEX (non-escalated)
+                            const originalMonthlyOpex = roundToCent((deal.opex * deal.suiteSize) / 12);
+                            const month1Gross = roundToCent(month1BaseRent + originalMonthlyOpex);
+                            procurementFee = roundToCent(month1Gross * deal.procurementMultiplier);
+                        } else {
+                            // NNN Net: Use Base Rent only
+                            procurementFee = roundToCent(month1BaseRent * deal.procurementMultiplier);
+                        }
+                    }
+                }
+                
+                // Calculate Percentage Commission
+                const fullTermMonths = months;
+                
+                // Step 1: Calculate sum of (Base Rent - Abatement) for all months
+                const sumBaseRentMinusAbatement = roundToCent(
+                    fullTermMonths.reduce((sum, m) => sum + (m.baseRent - m.abatement), 0)
+                );
+                
+                // Step 2: Calculate Total Consideration based on rate type and basis
+                let totalConsideration = 0;
+                
+                if (deal.rateType === "FS") {
+                    // FS: Any basis uses only Base Rent - Abatement
+                    totalConsideration = sumBaseRentMinusAbatement;
+                } else if (deal.rateType === "NNN") {
+                    if (deal.commissionBasis === "Gross") {
+                        // NNN Gross: (Base - Abatement) + (Original OPEX × Term)
+                        const originalMonthlyOpex = roundToCent((deal.opex * deal.suiteSize) / 12);
+                        const opexComponent = roundToCent(originalMonthlyOpex * deal.term);
+                        totalConsideration = roundToCent(sumBaseRentMinusAbatement + opexComponent);
+                    } else {
+                        // NNN Net: Only Base - Abatement
+                        totalConsideration = sumBaseRentMinusAbatement;
+                    }
+                }
+                
+                // Step 3: Apply percentage to (Total Consideration - Procurement Fee)
+                const commissionableAmount = roundToCent(totalConsideration - procurementFee);
+                const percentageCommission = roundToCent(commissionableAmount * (deal.commissionRate / 100));
+                
+                const totalCommissions = roundToCent(procurementFee + percentageCommission);
+                
+                const fullTermAbatement = roundToCent(months.reduce((sum, m) => sum + m.abatement, 0));
+                const totalDealCosts = roundToCent(
+                    (deal.tiAllowance * deal.suiteSize) + 
+                    totalCommissions + 
+                    deal.additionalCosts + 
+                    fullTermAbatement
+                );
+                
+                let terminationFee = null;
+                if (deal.includeTermination) {
+                    const noticeMonth = deal.terminationMonth - deal.terminationNoticeMonths;
+                    
+                    const amortization = calculateAmortization(
+                        totalDealCosts,
+                        deal.amortizationRate,
+                        deal.term,
+                        deal.terminationMonth
+                    );
+                    
+                    const terminationMonths = months.slice(0, deal.terminationMonth);
+                    let penaltyRent = 0;
+                    
+                    if (deal.penaltyRateType === "Current Rate") {
+                        const currentMonthRent = deal.penaltyBasis === "Gross Rent" ?
+                            months[deal.terminationMonth - 1].grossRent :
+                            months[deal.terminationMonth - 1].baseRent;
+                        penaltyRent = roundToCent(currentMonthRent * deal.penaltyMonths);
+                    } else if (deal.penaltyRateType === "Average Rate") {
+                        const avgRent = deal.penaltyBasis === "Gross Rent" ?
+                            roundToCent(terminationMonths.reduce((sum, m) => sum + m.grossRent, 0) / terminationMonths.length) :
+                            roundToCent(terminationMonths.reduce((sum, m) => sum + m.baseRent, 0) / terminationMonths.length);
+                        penaltyRent = roundToCent(avgRent * deal.penaltyMonths);
+                    } else if (deal.penaltyRateType === "Final Year Rate") {
+                        const finalYearStart = Math.max(0, deal.term - 12);
+                        const finalYearMonths = months.slice(finalYearStart, deal.term);
+                        const avgRent = deal.penaltyBasis === "Gross Rent" ?
+                            roundToCent(finalYearMonths.reduce((sum, m) => sum + m.grossRent, 0) / finalYearMonths.length) :
+                            roundToCent(finalYearMonths.reduce((sum, m) => sum + m.baseRent, 0) / finalYearMonths.length);
+                        penaltyRent = roundToCent(avgRent * deal.penaltyMonths);
+                    }
+                    
+                    const totalTerminationFee = roundToCent(amortization.unamortizedBalance + penaltyRent);
+                    
+                    terminationFee = {
+                        totalDealCosts,
+                        tiAllowance: roundToCent(deal.tiAllowance * deal.suiteSize),
+                        totalCommissions,
+                        additionalCosts: deal.additionalCosts,
+                        fullTermAbatement,
+                        monthlyAmortization: amortization.monthlyPayment,
+                        totalAmortized: amortization.totalAmortized,
+                        unamortizedBalance: amortization.unamortizedBalance,
+                        penaltyRent,
+                        totalFee: totalTerminationFee,
+                        noticeMonth: noticeMonth,
+                        isIncludedInCost: deal.includeTerminationInObligation
+                    };
+                    
+                    // If including in obligation, add to the notice month
+                    if (deal.includeTerminationInObligation && noticeMonth > 0 && noticeMonth <= months.length) {
+                        months[noticeMonth - 1].terminationFee = totalTerminationFee;
+                        months[noticeMonth - 1].netObligation = roundToCent(
+                            months[noticeMonth - 1].netObligation + totalTerminationFee
+                        );
+                    }
+                }
+                
+                let totalTenantCost = roundToCent(totalNetRent + netTIOutOfPocket - creditFromLeftoverTI);
+                if (deal.includeValidationsInNER) {
+                    totalTenantCost = roundToCent(totalTenantCost + totalValidationsCharged);
+                }
+                if (terminationFee && terminationFee.isIncludedInCost) {
+                    totalTenantCost = roundToCent(totalTenantCost + terminationFee.totalFee);
+                }
+                
+                const avgMonthlyRentTenant = roundToCent(totalTenantCost / analysisPeriod);
+                const totalTenantCostNER = roundToCent((totalTenantCost / deal.suiteSize / analysisPeriod) * 12);
+                
+                return {
+                    months,
+                    allMonthsForDisplay,
+                    allMonthsForTable,
+                    analysisPeriod,
+                    totalGrossRent,
+                    totalAbatement,
+                    totalOpexCharged,
+                    totalNetRent,
+                    netRentNER,
+                    totalParkingCharged,
+                    totalValidationsCharged,
+                    freeParkingValue,
+                    tiTotalCost: roundToCent(deal.tiTotalCost * deal.suiteSize),
+                    tiAllowance: roundToCent(deal.tiAllowance * deal.suiteSize),
+                    tiOverage,
+                    tiLeftover,
+                    freeRentAppliedToTI,
+                    netTIOutOfPocket,
+                    creditFromLeftoverTI,
+                    procurementFee,
+                    percentageCommission,
+                    totalCommissions,
+                    totalDealCosts,
+                    terminationFee,
+                    totalTenantCost,
+                    avgMonthlyRentTenant,
+                    totalTenantCostNER
+                };
+            };
+
+            const handleCalculate = (dealId) => {
+                const deal = deals.find(d => d.id === dealId);
+                if (deal) {
+                    const result = calculateDeal(deal);
+                    setResults(prev => ({ ...prev, [dealId]: result }));
+                }
+            };
+
+            const updateDealField = (dealId, field, value) => {
+                updateDeal(dealId, field, value);
+            };
+
+            const renderInput = (dealId, label, value, field, type = "text", className = "", step = null, placeholder = "") => (
+                <div className="mb-3">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+                    <input
+                        type={type}
+                        value={value}
+                        onChange={(e) => {
+                            const newValue = type === "number" ? 
+                                (e.target.value === '' ? 0 : parseFloat(e.target.value) || 0) : 
+                                e.target.value;
+                            updateDealField(dealId, field, newValue);
+                        }}
+                        step={step}
+                        placeholder={placeholder}
+                        className={`border rounded px-3 py-2 w-full ${className}`}
+                    />
+                </div>
+            );
+
+            const renderCheckbox = (dealId, label, checked, field) => (
+                <div className="mb-3 flex items-center">
+                    <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => updateDealField(dealId, field, e.target.checked)}
+                        className="mr-2"
+                    />
+                    <label className="text-sm font-medium text-gray-700">{label}</label>
+                </div>
+            );
+
+            const renderDropdown = (dealId, label, value, field, options) => (
+                <div className="mb-3">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+                    <select
+                        value={value}
+                        onChange={(e) => updateDealField(dealId, field, e.target.value)}
+                        className="border rounded px-3 py-2 w-full"
+                    >
+                        {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                    </select>
+                </div>
+            );
+
+            const renderDealInputs = (deal, dealIndex) => {
+                const colors = [
+                    { border: 'border-blue-600', bg: 'bg-blue-50', button: 'bg-blue-600 hover:bg-blue-700', text: 'text-blue-700' },
+                    { border: 'border-green-600', bg: 'bg-green-50', button: 'bg-green-600 hover:bg-green-700', text: 'text-green-700' },
+                    { border: 'border-purple-600', bg: 'bg-purple-50', button: 'bg-purple-600 hover:bg-purple-700', text: 'text-purple-700' },
+                    { border: 'border-orange-600', bg: 'bg-orange-50', button: 'bg-orange-600 hover:bg-orange-700', text: 'text-orange-700' }
+                ];
+                const color = colors[dealIndex % 4];
+
+                return (
+                    <div className="flex-shrink-0" style={{ width: '400px' }}>
+                        <div className={`border-2 ${color.border} ${color.bg} rounded-lg p-4 h-full`}>
+                            <div className="flex justify-between items-center mb-4">
+                                <h3 className={`font-bold text-lg ${color.text}`}>{deal.name}</h3>
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => duplicateDeal(deal.id)}
+                                        className="p-1 hover:bg-white rounded"
+                                        title="Duplicate this deal"
+                                        disabled={deals.length >= 4}
+                                    >
+                                        <Copy size={16} />
+                                    </button>
+                                    {deals.length > 1 && (
+                                        <button
+                                            onClick={() => removeDeal(deal.id)}
+                                            className="p-1 hover:bg-white rounded text-red-600"
+                                            title="Remove this deal"
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            <h4 className="font-bold text-md mb-3">Basic Information</h4>
+                            {renderInput(deal.id, "Deal Name", deal.name, "name")}
+                            {renderInput(deal.id, "Commencement Date", deal.commencementDate, "commencementDate", "date")}
+                            
+                            {/* Existing Obligation Section */}
+                            {renderCheckbox(deal.id, "Include Existing Real Estate Obligation", deal.includeExistingObligation, "includeExistingObligation")}
+                            
+                            {deal.includeExistingObligation && (() => {
+                                // Calculate months from Jan 1 to commencement
+                                const [year, month, day] = deal.commencementDate.split('-').map(Number);
+                                const preMonthsCount = month - 1; // Jan = month 1, so if April, we need 3 months (Jan, Feb, Mar)
+                                
+                                // Initialize array if needed
+                                if (!deal.existingObligationMonths || deal.existingObligationMonths.length !== preMonthsCount) {
+                                    const newMonths = Array(preMonthsCount).fill(0);
+                                    updateDealField(deal.id, 'existingObligationMonths', newMonths);
+                                }
+                                
+                                return (
+                                    <div className="ml-4 mb-3 p-3 bg-white rounded border">
+                                        <div className="text-sm font-medium text-gray-700 mb-2">
+                                            Existing Monthly Obligation (Jan - {new Date(year, month - 2, 1).toLocaleString('default', { month: 'short' })} {year}):
+                                        </div>
+                                        <div className="space-y-2">
+                                            {deal.existingObligationMonths && deal.existingObligationMonths.map((amount, idx) => {
+                                                const monthDate = new Date(year, idx, 1);
+                                                const monthLabel = monthDate.toLocaleString('default', { month: 'short' });
+                                                return (
+                                                    <div key={idx} className="flex items-center gap-2">
+                                                        <label className="text-xs text-gray-600 w-12">{monthLabel}:</label>
+                                                        <input
+                                                            type="number"
+                                                            value={amount || 0}
+                                                            onChange={(e) => {
+                                                                const newMonths = [...deal.existingObligationMonths];
+                                                                newMonths[idx] = parseFloat(e.target.value) || 0;
+                                                                updateDealField(deal.id, 'existingObligationMonths', newMonths);
+                                                            }}
+                                                            className="border rounded px-2 py-1 text-sm flex-1"
+                                                            step="0.01"
+                                                        />
+                                                    </div>
+                                                );
+                                            })}
+                                            <button
+                                                onClick={() => {
+                                                    if (deal.existingObligationMonths && deal.existingObligationMonths.length > 0) {
+                                                        const firstValue = deal.existingObligationMonths[0] || 0;
+                                                        const newMonths = Array(deal.existingObligationMonths.length).fill(firstValue);
+                                                        updateDealField(deal.id, 'existingObligationMonths', newMonths);
+                                                    }
+                                                }}
+                                                className="text-xs bg-gray-200 hover:bg-gray-300 px-3 py-1 rounded mt-1"
+                                            >
+                                                Copy First Month to All
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+                            
+                            {renderInput(deal.id, "Suite Size (RSF)", deal.suiteSize, "suiteSize", "number")}
+                            {renderInput(deal.id, "Term (months)", deal.term, "term", "number")}
+                            {renderDropdown(deal.id, "Rate Type", deal.rateType, "rateType", ["FS", "NNN"])}
+
+                            <h4 className="font-bold text-md mb-3 mt-4">Rent Information</h4>
+                            {renderInput(deal.id, "Base Rate ($/SF/yr)", deal.baseRate, "baseRate", "number", "", "0.01")}
+                            {renderInput(deal.id, "Annual Escalation (%)", deal.annualEscalation, "annualEscalation", "number", "", "0.1")}
+                            
+                            {deal.rateType === "FS" ? (
+                                <>
+                                    {renderInput(deal.id, "Base Year (YYYY)", deal.baseYear, "baseYear", "number", "", "1")}
+                                    {renderInput(deal.id, "Base Year OPEX ($/SF/yr)", deal.baseYearOpex, "baseYearOpex", "number", "", "0.01")}
+                                    {renderInput(deal.id, "OPEX Escalation (%/yr)", deal.opexEscalation, "opexEscalation", "number", "", "0.1")}
+                                </>
+                            ) : (
+                                <>
+                                    {renderInput(deal.id, "Operating Expenses ($/SF/yr)", deal.opex, "opex", "number", "", "0.01")}
+                                    {renderInput(deal.id, "Opex Escalation (%)", deal.opexEscalation, "opexEscalation", "number", "", "0.1")}
+                                    {renderCheckbox(deal.id, "Charge Opex During Abatement", deal.chargeOpexDuringAbatement, "chargeOpexDuringAbatement")}
+                                </>
+                            )}
+
+                            <h4 className="font-bold text-md mb-3 mt-4">Free Rent</h4>
+                            {renderInput(deal.id, "Free Rent Months", deal.freeRentMonths, "freeRentMonths", "number")}
+                            {renderInput(deal.id, "Abatement %", deal.abatementPercent, "abatementPercent", "number", "", "1")}
+
+                            <h4 className="font-bold text-md mb-3 mt-4">TI (Deal Costs)</h4>
+                            {renderInput(deal.id, "TI Total Cost ($/SF)", deal.tiTotalCost, "tiTotalCost", "number", "", "0.01")}
+                            {renderInput(deal.id, "TI Allowance ($/SF)", deal.tiAllowance, "tiAllowance", "number", "", "0.01")}
+                            {renderCheckbox(deal.id, "Can apply free rent to TI overage", deal.canApplyFreeRentToTI, "canApplyFreeRentToTI")}
+                            {renderCheckbox(deal.id, "Can apply leftover TI to free rent", deal.canApplyLeftoverTIToRent, "canApplyLeftoverTIToRent")}
+                            {deal.canApplyLeftoverTIToRent && renderInput(deal.id, "Leftover TI Cap ($/SF)", deal.leftoverTICap, "leftoverTICap", "number", "", "0.01", "0 = no cap applied")}
+
+                            <h4 className="font-bold text-md mb-3 mt-4">Commission Settings</h4>
+                            {renderInput(deal.id, "Procurement Multiplier", deal.procurementMultiplier, "procurementMultiplier", "number", "", "0.1")}
+                            {renderDropdown(deal.id, "Procurement Basis", deal.procurementBasis, "procurementBasis", ["Gross", "Net"])}
+                            {deal.rateType === "NNN" && renderCheckbox(deal.id, "Include Opex in NNN Gross", deal.includeOpexInNNNGross, "includeOpexInNNNGross")}
+                            {renderInput(deal.id, "Commission Rate (%)", deal.commissionRate, "commissionRate", "number", "", "0.1")}
+                            {renderDropdown(deal.id, "Commission Basis", deal.commissionBasis, "commissionBasis", ["Gross", "Net"])}
+
+                            <h4 className="font-bold text-md mb-3 mt-4">Additional Costs</h4>
+                            {renderInput(deal.id, "Additional Costs ($)", deal.additionalCosts, "additionalCosts", "number", "", "0.01")}
+
+                            <h4 className="font-bold text-md mb-3 mt-4">Parking</h4>
+                            {renderInput(deal.id, "Parking Spaces", deal.parkingSpaces, "parkingSpaces", "number", "", "1")}
+                            {renderDropdown(deal.id, "Parking Rate Type", deal.parkingRateType, "parkingRateType", ["Per Space/Month", "Included in Rent"])}
+                            {deal.parkingRateType === "Per Space/Month" && (
+                                <>
+                                    {renderInput(deal.id, "Parking Rate ($/space/month)", deal.parkingRate, "parkingRate", "number", "", "0.01")}
+                                    {renderInput(deal.id, "Parking Escalation (%/yr)", deal.parkingEscalation, "parkingEscalation", "number", "", "0.1")}
+                                    {renderInput(deal.id, "Free Parking Months", deal.freeParkingMonths, "freeParkingMonths", "number", "", "1")}
+                                </>
+                            )}
+                            
+                            {renderInput(deal.id, "Estimated Cost of Customer Validations per Month ($)", deal.validationsCost, "validationsCost", "number", "", "0.01")}
+                            {deal.validationsCost > 0 && (
+                                <>
+                                    {renderInput(deal.id, "Validations Escalation (%/yr)", deal.validationsEscalation, "validationsEscalation", "number", "", "0.1")}
+                                    {renderCheckbox(deal.id, "Include Validations in NER", deal.includeValidationsInNER, "includeValidationsInNER")}
+                                </>
+                            )}
+
+                            <h4 className="font-bold text-md mb-3 mt-4">Termination Settings</h4>
+                            {renderCheckbox(deal.id, "Include Early Termination Option", deal.includeTermination, "includeTermination")}
+                            {deal.includeTermination && (
+                                <>
+                                    {renderInput(deal.id, "Termination Month", deal.terminationMonth, "terminationMonth", "number")}
+                                    {renderInput(deal.id, "Termination Notice (months)", deal.terminationNoticeMonths, "terminationNoticeMonths", "number")}
+                                    {renderCheckbox(deal.id, "Include Termination Fee in Total Obligation", deal.includeTerminationInObligation, "includeTerminationInObligation")}
+                                </>
+                            )}
+                            {renderInput(deal.id, "Analysis Through Month", deal.analysisThroughMonth, "analysisThroughMonth", "number")}
+                            {renderInput(deal.id, "Amortization Rate (%/yr)", deal.amortizationRate, "amortizationRate", "number", "", "0.1")}
+                            {renderInput(deal.id, "Penalty Months", deal.penaltyMonths, "penaltyMonths", "number")}
+                            {renderDropdown(deal.id, "Penalty Basis", deal.penaltyBasis, "penaltyBasis", ["Gross Rent", "Net Rent"])}
+                            {renderDropdown(deal.id, "Penalty Rate Type", deal.penaltyRateType, "penaltyRateType", ["Current Rate", "Average Rate", "Final Year Rate"])}
+
+                            <button
+                                onClick={() => handleCalculate(deal.id)}
+                                className={`w-full ${color.button} text-white font-bold py-3 px-4 rounded mt-6 flex items-center justify-center`}
+                            >
+                                <Calculator size={20} className="mr-2" />
+                                Calculate {deal.name}
+                            </button>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderResults = (dealId, deal, dealIndex) => {
+                const result = results[dealId];
+                if (!result) return null;
+
+                const colors = [
+                    { border: 'border-blue-200', bg: 'bg-blue-50' },
+                    { border: 'border-green-200', bg: 'bg-green-50' },
+                    { border: 'border-purple-200', bg: 'bg-purple-50' },
+                    { border: 'border-orange-200', bg: 'bg-orange-50' }
+                ];
+                const color = colors[dealIndex % 4];
+
+                return (
+                    <div className="mt-6">
+                        <div className="mb-6 border rounded-lg overflow-hidden">
+                            <h4 className="font-bold p-3 bg-gray-100">Month-by-Month Breakdown</h4>
+                            <div className="overflow-auto" style={{ maxHeight: '384px' }}>
+                                <table className="w-full text-sm">
+                                    <thead className="bg-gray-50 sticky top-0">
+                                        <tr>
+                                            <th className="border px-2 py-2 text-left">Month</th>
+                                            <th className="border px-2 py-2 text-left">Start Date</th>
+                                            <th className="border px-2 py-2 text-right">Base Rate</th>
+                                            <th className="border px-2 py-2 text-right">Opex Rate</th>
+                                            <th className="border px-2 py-2 text-right">Base Rent</th>
+                                            <th className="border px-2 py-2 text-right">Opex</th>
+                                            <th className="border px-2 py-2 text-right">Gross Rent</th>
+                                            <th className="border px-2 py-2 text-right">Abatement</th>
+                                            <th className="border px-2 py-2 text-right">TI Rent Credit</th>
+                                            <th className="border px-2 py-2 text-right">Parking</th>
+                                            <th className="border px-2 py-2 text-right">Validations</th>
+                                            <th className="border px-2 py-2 text-right">TI Overage</th>
+                                            <th className="border px-2 py-2 text-right">Termination Fee</th>
+                                            <th className="border px-2 py-2 text-right">Net Obligation</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {result.allMonthsForTable.map(m => (
+                                            <tr 
+                                                key={m.month}
+                                                className={`${m.hasBaseEscalation || m.hasOpexEscalation || m.hasParkingEscalation || m.hasValidationsEscalation ? 'bg-yellow-50' : ''} ${m.isPreCommencement ? 'bg-gray-100 italic' : ''}`}
+                                            >
+                                                <td className="border px-2 py-1">
+                                                    {m.month}
+                                                    {m.hasBaseEscalation && <span className="ml-1 text-orange-600 font-bold">↑B</span>}
+                                                    {m.hasOpexEscalation && <span className="ml-1 text-purple-600 font-bold">↑O</span>}
+                                                    {m.hasParkingEscalation && <span className="ml-1 text-cyan-600 font-bold">↑P</span>}
+                                                    {m.hasValidationsEscalation && <span className="ml-1 text-pink-600 font-bold">↑V</span>}
+                                                </td>
+                                                <td className="border px-2 py-1 text-left">{m.startDate}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : `$${m.baseRate.toFixed(2)}`}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : `$${m.opexRate.toFixed(2)}`}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : formatCurrency(m.baseRent)}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : formatCurrency(m.opexCharged)}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : formatCurrency(m.grossRent)}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : formatCurrency(m.abatement)}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : (m.tiRentCredit > 0 ? formatCurrency(m.tiRentCredit) : '-')}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : formatCurrency(m.parking)}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : formatCurrency(m.validations)}</td>
+                                                <td className="border px-2 py-1 text-right">{m.isPreCommencement ? '-' : (m.tiOverage > 0 ? formatCurrency(m.tiOverage) : '-')}</td>
+                                                <td className="border px-2 py-1 text-right text-red-700">{m.isPreCommencement ? '-' : (m.terminationFee > 0 ? formatCurrency(m.terminationFee) : '-')}</td>
+                                                <td className="border px-2 py-1 text-right font-medium">{formatCurrency(m.netObligation)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div className={`border-2 ${color.border} rounded-lg p-4 mb-6`}>
+                            <h4 className="font-bold text-lg mb-3">
+                                {result.analysisPeriod < deal.term ? 
+                                    `Summary (Through Month ${result.analysisPeriod})` : 
+                                    'Summary'}
+                            </h4>
+                            <div className="space-y-2 text-sm">
+                                <div className="flex justify-between">
+                                    <span>Total Gross Rent (Base + Opex):</span>
+                                    <span className="font-medium">{formatCurrency(result.totalGrossRent)}</span>
+                                </div>
+                                <div className="flex justify-between text-green-700">
+                                    <span>Total Abatement:</span>
+                                    <span className="font-medium">{formatCurrency(result.totalAbatement)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span>Total Estimated OPEX Charged:</span>
+                                    <span className="font-medium">{formatCurrency(result.totalOpexCharged)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span>Total Employee Parking:</span>
+                                    <span className="font-medium">{formatCurrency(result.totalParkingCharged)}</span>
+                                </div>
+                                {result.freeParkingValue > 0 && (
+                                    <div className="flex justify-between text-green-700">
+                                        <span>Free Parking Value:</span>
+                                        <span className="font-medium">{formatCurrency(result.freeParkingValue)}</span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between">
+                                    <span>Total Customer Validations:</span>
+                                    <span className="font-medium">{formatCurrency(result.totalValidationsCharged)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span>Total Estimated Real Estate Expenditure:</span>
+                                    <span className="font-medium">{formatCurrency(result.totalNetRent)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span>NER ($/SF/yr){deal.includeValidationsInNER ? ' (incl. validations)' : ''}:</span>
+                                    <span className="font-medium">${deal.includeValidationsInNER ? result.totalTenantCostNER.toFixed(2) : result.netRentNER.toFixed(2)}</span>
+                                </div>
+                                
+                                <div className="border-t pt-2 mt-2">
+                                    <div className="flex justify-between">
+                                        <span>TI Total Cost:</span>
+                                        <span className="font-medium">{formatCurrency(result.tiTotalCost)}</span>
+                                    </div>
+                                    <div className="flex justify-between text-green-700">
+                                        <span>TI Allowance:</span>
+                                        <span className="font-medium">{formatCurrency(result.tiAllowance)}</span>
+                                    </div>
+                                    {result.tiOverage > 0 && (
+                                        <div className="flex justify-between text-orange-700">
+                                            <span>TI Overage:</span>
+                                            <span className="font-medium">{formatCurrency(result.tiOverage)}</span>
+                                        </div>
+                                    )}
+                                    {result.freeRentAppliedToTI > 0 && (
+                                        <div className="flex justify-between text-green-700">
+                                            <span>Free Rent Applied to TI:</span>
+                                            <span className="font-medium">{formatCurrency(result.freeRentAppliedToTI)}</span>
+                                        </div>
+                                    )}
+                                    {result.netTIOutOfPocket > 0 && (
+                                        <div className="flex justify-between text-red-700">
+                                            <span>Net TI Out of Pocket:</span>
+                                            <span className="font-medium">{formatCurrency(result.netTIOutOfPocket)}</span>
+                                        </div>
+                                    )}
+                                    {result.tiLeftover > 0 && (
+                                        <div className="flex justify-between text-green-700">
+                                            <span>TI Leftover:</span>
+                                            <span className="font-medium">{formatCurrency(result.tiLeftover)}</span>
+                                        </div>
+                                    )}
+                                    {result.creditFromLeftoverTI > 0 && (
+                                        <div className="flex justify-between text-green-700">
+                                            <span>Credit from Leftover TI {deal.leftoverTICap > 0 ? `(capped at $${deal.leftoverTICap}/SF)` : ''}:</span>
+                                            <span className="font-medium">{formatCurrency(result.creditFromLeftoverTI)}</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {deal.includeTermination && (
+                                    <div className="border-t pt-2 mt-2">
+                                        <div className="text-xs font-semibold mb-2 text-gray-600">Landlord Costs (for termination calculation):</div>
+                                        <div className="flex justify-between text-xs">
+                                            <span>Procurement Fee:</span>
+                                            <span>{formatCurrency(result.procurementFee)}</span>
+                                        </div>
+                                        <div className="flex justify-between text-xs">
+                                            <span>Percentage Commission:</span>
+                                            <span>{formatCurrency(result.percentageCommission)}</span>
+                                        </div>
+                                        <div className="flex justify-between text-xs">
+                                            <span>Total Commissions:</span>
+                                            <span>{formatCurrency(result.totalCommissions)}</span>
+                                        </div>
+                                        <div className="flex justify-between text-xs">
+                                            <span>Additional Costs:</span>
+                                            <span>{formatCurrency(deal.additionalCosts)}</span>
+                                        </div>
+                                        <div className="flex justify-between text-xs font-medium">
+                                            <span>Total Deal Costs (Landlord):</span>
+                                            <span>{formatCurrency(result.totalDealCosts)}</span>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="border-t pt-2 mt-2 bg-purple-100 -mx-4 px-4 py-2">
+                                    <div className="flex justify-between font-bold text-base text-purple-900">
+                                        <span>Total Tenant Cost:</span>
+                                        <span>{formatCurrency(result.totalTenantCost)}</span>
+                                    </div>
+                                    <div className="flex justify-between text-sm mt-1">
+                                        <span>Avg Monthly Rent (Tenant):</span>
+                                        <span className="font-medium">{formatCurrency(result.avgMonthlyRentTenant)}</span>
+                                    </div>
+                                    {result.terminationFee && result.terminationFee.isIncludedInCost && (
+                                        <div className="text-xs text-purple-700 mt-1">
+                                            * Includes termination fee at month {deal.terminationMonth}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {result.terminationFee && (
+                            <div className={`border-2 rounded-lg p-4 ${result.terminationFee.isIncludedInCost ? 'border-red-400 bg-red-50' : 'border-yellow-400 bg-yellow-50'}`}>
+                                <h4 className="font-bold text-lg mb-3">
+                                    Early Termination Option - Notice in Month {result.terminationFee.noticeMonth}, Terminates in Month {deal.terminationMonth}
+                                    <span className={`ml-2 text-sm font-normal ${result.terminationFee.isIncludedInCost ? 'text-red-700' : 'text-yellow-700'}`}>
+                                        {result.terminationFee.isIncludedInCost ? '(Included in Total Tenant Cost & Obligation)' : '(For Reference Only)'}
+                                    </span>
+                                </h4>
+                                <div className="space-y-2 text-sm">
+                                    <div className="font-semibold mb-1">Deal Costs (for amortization):</div>
+                                    <div className="pl-4 space-y-1 text-xs">
+                                        <div className="flex justify-between">
+                                            <span>TI Allowance:</span>
+                                            <span>{formatCurrency(result.terminationFee.tiAllowance)}</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span>Total Commissions:</span>
+                                            <span>{formatCurrency(result.terminationFee.totalCommissions)}</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span>Additional Costs:</span>
+                                            <span>{formatCurrency(result.terminationFee.additionalCosts)}</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span>Full Term Abatement:</span>
+                                            <span>{formatCurrency(result.terminationFee.fullTermAbatement)}</span>
+                                        </div>
+                                        <div className="flex justify-between font-medium border-t pt-1 mt-1">
+                                            <span>Total Deal Costs:</span>
+                                            <span>{formatCurrency(result.terminationFee.totalDealCosts)}</span>
+                                        </div>
+                                    </div>
+                                    <div className="text-xs text-gray-600 mt-2 mb-2">
+                                        Amortized at {deal.amortizationRate}%/yr over {deal.term} months
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span>Monthly Amortization:</span>
+                                        <span className="font-medium">{formatCurrency(result.terminationFee.monthlyAmortization)}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span>Total Amortized (through Month {deal.terminationMonth}):</span>
+                                        <span className="font-medium">{formatCurrency(result.terminationFee.totalAmortized)}</span>
+                                    </div>
+                                    <div className="flex justify-between font-medium">
+                                        <span>Unamortized Balance:</span>
+                                        <span>{formatCurrency(result.terminationFee.unamortizedBalance)}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span>Penalty Rent ({deal.penaltyMonths} months @ {deal.penaltyRateType}):</span>
+                                        <span className="font-medium">{formatCurrency(result.terminationFee.penaltyRent)}</span>
+                                    </div>
+                                    <div className={`border-t pt-2 mt-2 flex justify-between font-bold text-lg ${result.terminationFee.isIncludedInCost ? 'text-red-700' : 'text-yellow-700'}`}>
+                                        <span>Total Termination Fee:</span>
+                                        <span>{formatCurrency(result.terminationFee.totalFee)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        
+                        {/* Analysis Charts */}
+                        <div className="mt-6 space-y-6">
+                            {/* Pie Chart - Total Lease Evaluation */}
+                            <div className={`border-2 ${colors[dealIndex % 4].border} rounded-lg p-4`}>
+                                <h4 className="font-bold text-lg mb-4">Total Lease Cost Breakdown</h4>
+                                <div className="flex justify-center">
+                                    <canvas id={`pieChart-${dealId}`} style={{ maxHeight: '300px', maxWidth: '400px' }}></canvas>
+                                </div>
+                                <div className="flex justify-center mt-3">
+                                    <button
+                                        onClick={() => exportSingleChart(`pieChart-${dealId}`, `${deal.name}_Lease_Cost_Breakdown.png`)}
+                                        className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-white bg-gray-600 hover:bg-gray-700 text-sm"
+                                    >
+                                        <Download size={16} />
+                                        Export Chart
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            {/* Stacked Bar Chart - Calendar Year Evaluation */}
+                            <div className={`border-2 ${colors[dealIndex % 4].border} rounded-lg p-4`}>
+                                <h4 className="font-bold text-lg mb-4">Calendar Year Expenditure</h4>
+                                <div className="flex justify-center">
+                                    <canvas id={`barChart-${dealId}`} style={{ maxHeight: '400px' }}></canvas>
+                                </div>
+                                <div className="flex justify-center mt-3">
+                                    <button
+                                        onClick={() => exportSingleChart(`barChart-${dealId}`, `${deal.name}_Calendar_Year_Expenditure.png`)}
+                                        className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-white bg-gray-600 hover:bg-gray-700 text-sm"
+                                    >
+                                        <Download size={16} />
+                                        Export Chart
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            // Simplified comparison and termination render functions for brevity
+            // (Full implementation available in JSX version)
+
+            return (
+                <div className="max-w-full mx-auto p-6">
+                    <h1 className="text-3xl font-bold mb-2 text-center">Commercial Lease Comparison Tool</h1>
+                    <p className="text-center text-gray-600 mb-6">Tenant Perspective Analysis</p>
+
+                    <div className="mb-6 flex justify-center">
+                        <button
+                            onClick={() => setShowAddModal(true)}
+                            disabled={deals.length >= 4}
+                            className={`flex items-center gap-2 px-6 py-3 rounded-lg font-bold text-white ${
+                                deals.length >= 4 
+                                    ? 'bg-gray-400 cursor-not-allowed' 
+                                    : 'bg-blue-600 hover:bg-blue-700'
+                            }`}
+                        >
+                            <Plus size={20} />
+                            Add New Deal {deals.length >= 4 && '(Maximum Reached)'}
+                        </button>
+                    </div>
+
+                    {showAddModal && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+                                <h3 className="text-xl font-bold mb-4">Add New Deal</h3>
+                                
+                                <div className="mb-4">
+                                    <label className="flex items-center mb-3">
+                                        <input
+                                            type="radio"
+                                            checked={!copyFromDealId}
+                                            onChange={() => setCopyFromDealId(null)}
+                                            className="mr-2"
+                                        />
+                                        <span>Start from default values</span>
+                                    </label>
+                                    
+                                    <label className="flex items-center">
+                                        <input
+                                            type="radio"
+                                            checked={!!copyFromDealId}
+                                            onChange={() => setCopyFromDealId(deals[0]?.id)}
+                                            className="mr-2"
+                                        />
+                                        <span>Copy from existing deal</span>
+                                    </label>
+                                </div>
+
+                                {copyFromDealId !== null && (
+                                    <div className="mb-4">
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                                            Select deal to copy:
+                                        </label>
+                                        <select
+                                            value={copyFromDealId || ''}
+                                            onChange={(e) => setCopyFromDealId(parseInt(e.target.value))}
+                                            className="w-full border rounded px-3 py-2"
+                                        >
+                                            {deals.map(deal => (
+                                                <option key={deal.id} value={deal.id}>
+                                                    {deal.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
+
+                                <div className="flex gap-3 mt-6">
+                                    <button
+                                        onClick={addNewDeal}
+                                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
+                                    >
+                                        Add Deal
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            setShowAddModal(false);
+                                            setCopyFromDealId(null);
+                                        }}
+                                        className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded"
+                                    >
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Export All Pie Charts Button */}
+                    {Object.keys(results).length > 1 && (
+                        <div className="mb-6 flex justify-center">
+                            <button
+                                onClick={exportAllPieCharts}
+                                className="flex items-center gap-2 px-6 py-3 rounded-lg font-bold text-white bg-teal-600 hover:bg-teal-700 shadow-lg"
+                            >
+                                <Download size={20} />
+                                Export All Pie Charts Side-by-Side
+                            </button>
+                        </div>
+                    )}
+
+                    <div className="mb-6 overflow-x-auto">
+                        <div className="flex gap-6 pb-4">
+                            {deals.map((deal, idx) => (
+                                <div key={deal.id} className="flex flex-col">
+                                    {renderDealInputs(deal, idx)}
+                                    {renderResults(deal.id, deal, idx)}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Comparison Summary Table */}
+                    {Object.keys(results).length > 1 && (
+                        <div className="mt-8 mb-8 border-2 border-gray-300 rounded-lg p-6 bg-white">
+                            <h3 className="text-2xl font-bold mb-4 text-center">Deal Comparison Summary</h3>
+                            <div className="overflow-x-auto">
+                                <table id="comparison-summary-table" className="w-full border-collapse">
+                                    <thead>
+                                        <tr className="bg-gray-100">
+                                            <th className="border border-gray-300 px-4 py-2 text-left font-bold">Metric</th>
+                                            {deals.filter(d => results[d.id]).map(deal => (
+                                                <th key={deal.id} className="border border-gray-300 px-4 py-2 text-center font-bold">{deal.name}</th>
+                                            ))}
+                                            <th className="border border-gray-300 px-4 py-2 text-center font-bold bg-yellow-50">Winner</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {(() => {
+                                            const calculatedDeals = deals.filter(d => results[d.id]);
+                                            const metrics = calculatedDeals.map(deal => {
+                                                const result = results[deal.id];
+                                                return {
+                                                    dealName: deal.name,
+                                                    totalCost: result.totalTenantCost,
+                                                    avgMonthlyCost: result.avgMonthlyRentTenant,
+                                                    effectiveRate: result.totalTenantCostNER,
+                                                    tiOutOfPocket: result.netTIOutOfPocket,
+                                                    freeRentMonths: deal.freeRentMonths,
+                                                    termLength: deal.term,
+                                                    suiteSize: deal.suiteSize
+                                                };
+                                            });
+                                            
+                                            const minTotalCost = Math.min(...metrics.map(m => m.totalCost));
+                                            const minAvgMonthlyCost = Math.min(...metrics.map(m => m.avgMonthlyCost));
+                                            const minEffectiveRate = Math.min(...metrics.map(m => m.effectiveRate));
+                                            const minTIOutOfPocket = Math.min(...metrics.map(m => m.tiOutOfPocket));
+                                            const maxFreeRent = Math.max(...metrics.map(m => m.freeRentMonths));
+                                            
+                                            // Helper function to determine winner or tie
+                                            const getWinner = (metricKey, winningValue) => {
+                                                const winners = metrics.filter(m => m[metricKey] === winningValue);
+                                                if (winners.length === metrics.length || winners.length > 1) {
+                                                    return 'Tie';
+                                                }
+                                                return winners[0].dealName;
+                                            };
+                                            
+                                            return (
+                                                <>
+                                                    <tr>
+                                                        <td className="border border-gray-300 px-4 py-2 font-semibold">Total Cost</td>
+                                                        {metrics.map((m, idx) => (
+                                                            <td key={idx} className={`border border-gray-300 px-4 py-2 text-center ${m.totalCost === minTotalCost ? 'bg-green-100 font-bold' : ''}`}>
+                                                                {formatCurrency(m.totalCost)}
+                                                            </td>
+                                                        ))}
+                                                        <td className="border border-gray-300 px-4 py-2 text-center bg-yellow-50 font-bold">
+                                                            {getWinner('totalCost', minTotalCost)}
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td className="border border-gray-300 px-4 py-2 font-semibold">Avg Monthly Cost</td>
+                                                        {metrics.map((m, idx) => (
+                                                            <td key={idx} className={`border border-gray-300 px-4 py-2 text-center ${m.avgMonthlyCost === minAvgMonthlyCost ? 'bg-green-100 font-bold' : ''}`}>
+                                                                {formatCurrency(m.avgMonthlyCost)}
+                                                            </td>
+                                                        ))}
+                                                        <td className="border border-gray-300 px-4 py-2 text-center bg-yellow-50 font-bold">
+                                                            {getWinner('avgMonthlyCost', minAvgMonthlyCost)}
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td className="border border-gray-300 px-4 py-2 font-semibold">Effective Rate ($/SF/yr)</td>
+                                                        {metrics.map((m, idx) => (
+                                                            <td key={idx} className={`border border-gray-300 px-4 py-2 text-center ${m.effectiveRate === minEffectiveRate ? 'bg-green-100 font-bold' : ''}`}>
+                                                                ${m.effectiveRate.toFixed(2)}
+                                                            </td>
+                                                        ))}
+                                                        <td className="border border-gray-300 px-4 py-2 text-center bg-yellow-50 font-bold">
+                                                            {getWinner('effectiveRate', minEffectiveRate)}
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td className="border border-gray-300 px-4 py-2 font-semibold">TI Out of Pocket</td>
+                                                        {metrics.map((m, idx) => (
+                                                            <td key={idx} className={`border border-gray-300 px-4 py-2 text-center ${m.tiOutOfPocket === minTIOutOfPocket ? 'bg-green-100 font-bold' : ''}`}>
+                                                                {formatCurrency(m.tiOutOfPocket)}
+                                                            </td>
+                                                        ))}
+                                                        <td className="border border-gray-300 px-4 py-2 text-center bg-yellow-50 font-bold">
+                                                            {getWinner('tiOutOfPocket', minTIOutOfPocket)}
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td className="border border-gray-300 px-4 py-2 font-semibold">Free Rent (months)</td>
+                                                        {metrics.map((m, idx) => (
+                                                            <td key={idx} className={`border border-gray-300 px-4 py-2 text-center ${m.freeRentMonths === maxFreeRent ? 'bg-green-100 font-bold' : ''}`}>
+                                                                {m.freeRentMonths}
+                                                            </td>
+                                                        ))}
+                                                        <td className="border border-gray-300 px-4 py-2 text-center bg-yellow-50 font-bold">
+                                                            {getWinner('freeRentMonths', maxFreeRent)}
+                                                        </td>
+                                                    </tr>
+                                                    <tr className="bg-gray-50">
+                                                        <td className="border border-gray-300 px-4 py-2 font-semibold">Term Length (months)</td>
+                                                        {metrics.map((m, idx) => (
+                                                            <td key={idx} className="border border-gray-300 px-4 py-2 text-center">
+                                                                {m.termLength}
+                                                            </td>
+                                                        ))}
+                                                        <td className="border border-gray-300 px-4 py-2 text-center bg-yellow-50">N/A</td>
+                                                    </tr>
+                                                    <tr className="bg-gray-50">
+                                                        <td className="border border-gray-300 px-4 py-2 font-semibold">Suite Size (RSF)</td>
+                                                        {metrics.map((m, idx) => (
+                                                            <td key={idx} className="border border-gray-300 px-4 py-2 text-center">
+                                                                {m.suiteSize.toLocaleString()}
+                                                            </td>
+                                                        ))}
+                                                        <td className="border border-gray-300 px-4 py-2 text-center bg-yellow-50">N/A</td>
+                                                    </tr>
+                                                </>
+                                            );
+                                        })()}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div className="mt-4 flex justify-center gap-4">
+                                <button
+                                    onClick={exportComparisonSummary}
+                                    className="flex items-center gap-2 px-6 py-3 rounded-lg font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg"
+                                >
+                                    <Download size={20} />
+                                    Export as Excel
+                                </button>
+                                <button
+                                    onClick={exportComparisonSummaryAsImage}
+                                    className="flex items-center gap-2 px-6 py-3 rounded-lg font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-lg"
+                                >
+                                    <Download size={20} />
+                                    Export as Image
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Combined Line Chart - Monthly Cashflow Comparison */}
+                    {Object.keys(results).length > 0 && (
+                        <div className="mt-8 mb-8 border-2 border-gray-300 rounded-lg p-6 bg-white">
+                            <h3 className="text-2xl font-bold mb-4 text-center">Monthly Net Obligation Comparison</h3>
+                            <div className="flex justify-center">
+                                <canvas id="lineChart-combined" style={{ maxHeight: '500px', maxWidth: '1200px' }}></canvas>
+                            </div>
+                            <div className="flex justify-center mt-4">
+                                <button
+                                    onClick={() => exportSingleChart('lineChart-combined', 'All_Deals_Monthly_Net_Obligation_Comparison.png')}
+                                    className="flex items-center gap-2 px-5 py-2 rounded-lg font-medium text-white bg-gray-600 hover:bg-gray-700"
+                                >
+                                    <Download size={18} />
+                                    Export Chart
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Combined Calendar Year Bar Chart - All Deals Comparison */}
+                    {Object.keys(results).length > 0 && (
+                        <div className="mt-8 mb-8 border-2 border-gray-300 rounded-lg p-6 bg-white">
+                            <h3 className="text-2xl font-bold mb-4 text-center">Calendar Year Comparison - All Deals</h3>
+                            <div className="flex justify-center">
+                                <canvas id="barChart-combined" style={{ maxHeight: '500px', maxWidth: '1200px' }}></canvas>
+                            </div>
+                            <div className="flex justify-center mt-4">
+                                <button
+                                    onClick={() => exportSingleChart('barChart-combined', 'All_Deals_Calendar_Year_Comparison.png')}
+                                    className="flex items-center gap-2 px-5 py-2 rounded-lg font-medium text-white bg-gray-600 hover:bg-gray-700"
+                                >
+                                    <Download size={18} />
+                                    Export Chart
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Export Buttons */}
+                    <div className="mt-8 mb-6 flex justify-center gap-4 flex-wrap">
+                        <button
+                            onClick={exportCommissionsToExcel}
+                            className="flex items-center gap-2 px-6 py-3 rounded-lg font-bold text-white bg-green-600 hover:bg-green-700 shadow-lg"
+                        >
+                            <Download size={20} />
+                            Export Commission Calculations
+                        </button>
+                        <button
+                            onClick={exportBaseRentSchedule}
+                            className="flex items-center gap-2 px-6 py-3 rounded-lg font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-lg"
+                        >
+                            <Download size={20} />
+                            Export Base Rent Schedule
+                        </button>
+                        <button
+                            onClick={exportMonthByMonth}
+                            className="flex items-center gap-2 px-6 py-3 rounded-lg font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-lg"
+                        >
+                            <Download size={20} />
+                            Export Month-by-Month Breakdown
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<LeaseComparisonTool />, document.getElementById('root'));
+    </script>
+</body>
+</html>
